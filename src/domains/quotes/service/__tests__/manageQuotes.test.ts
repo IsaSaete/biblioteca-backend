@@ -121,6 +121,77 @@ describe("Given the QuotesService.updateQuote function", () => {
     });
   });
 
+  describe("When the user adds the last page", () => {
+    it("Then it should store it next to the page", async () => {
+      const userId = newUserId();
+      const { quote } = await addQuote(userId);
+
+      const result = await QuotesService.updateQuote(userId, quote.id, {
+        pageEnd: 10,
+      });
+
+      expect(result).toMatchObject({ page: 9, pageEnd: 10 });
+    });
+  });
+
+  describe("When the last page is not greater than the page the quote would have", () => {
+    it.each([
+      ["equals the current page", { pageEnd: 9 }],
+      ["comes while the page is removed", { page: null, pageEnd: 12 }],
+    ])(
+      "Then it should throw VALIDATION_ERROR on pageEnd when it %s",
+      async (_case, body) => {
+        const userId = newUserId();
+        const { quote } = await addQuote(userId);
+
+        await expect(
+          QuotesService.updateQuote(userId, quote.id, body),
+        ).rejects.toMatchObject({ code: "VALIDATION_ERROR", field: "pageEnd" });
+      },
+    );
+
+    it("Then it should throw when a new page passes the stored last page", async () => {
+      const userId = newUserId();
+      const { quote } = await addQuote(userId);
+      await QuotesService.updateQuote(userId, quote.id, { pageEnd: 10 });
+
+      const result = QuotesService.updateQuote(userId, quote.id, { page: 12 });
+
+      await expect(result).rejects.toMatchObject({ field: "pageEnd" });
+    });
+  });
+
+  describe("When the page is removed from a quote with two pages", () => {
+    it("Then it should remove the last page too", async () => {
+      const userId = newUserId();
+      const { quote } = await addQuote(userId);
+      await QuotesService.updateQuote(userId, quote.id, { pageEnd: 10 });
+
+      const result = await QuotesService.updateQuote(userId, quote.id, {
+        page: null,
+      });
+
+      expect(result).not.toHaveProperty("page");
+      expect(result).not.toHaveProperty("pageEnd");
+      expect((await Quote.findById(quote.id))?.pageEnd).toBeUndefined();
+    });
+  });
+
+  describe("When only the last page is set to null", () => {
+    it("Then it should keep the page and remove the last page", async () => {
+      const userId = newUserId();
+      const { quote } = await addQuote(userId);
+      await QuotesService.updateQuote(userId, quote.id, { pageEnd: 10 });
+
+      const result = await QuotesService.updateQuote(userId, quote.id, {
+        pageEnd: null,
+      });
+
+      expect(result.page).toBe(9);
+      expect(result).not.toHaveProperty("pageEnd");
+    });
+  });
+
   describe("When the body is empty", () => {
     it("Then it should return the quote unchanged", async () => {
       const userId = newUserId();

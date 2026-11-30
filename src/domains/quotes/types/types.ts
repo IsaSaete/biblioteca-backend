@@ -10,14 +10,17 @@ export interface CreateQuoteDto {
   ejemplarId?: string;
   text: string;
   page?: number;
+  pageEnd?: number;
   source?: string;
   origin: QuoteOrigin;
 }
 
-// `page: null` y `source: null` borran el campo; `text` no admite `null`.
+// `page: null`, `pageEnd: null` y `source: null` borran el campo (y borrar
+// `page` borra también `pageEnd`); `text` no admite `null`.
 export interface UpdateQuoteDto {
   text?: string;
   page?: number | null;
+  pageEnd?: number | null;
   source?: string | null;
 }
 
@@ -37,6 +40,7 @@ export interface QuoteDto {
   ejemplarId?: string;
   text: string;
   page?: number;
+  pageEnd?: number;
   source?: string;
   createdAt: string;
   book?: {
