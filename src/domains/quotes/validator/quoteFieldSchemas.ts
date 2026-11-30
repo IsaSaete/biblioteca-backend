@@ -15,6 +15,11 @@ export const quoteFieldSchemas = {
     .number("La página no es válida")
     .int("La página no es válida")
     .positive("La página no es válida"),
+  // Página en la que acaba una cita que continúa en la siguiente (D-078).
+  pageEnd: z
+    .number("La última página no es válida")
+    .int("La última página no es válida")
+    .positive("La última página no es válida"),
   // Solo en citas sin libro. Una cadena vacía cuenta como no enviada.
   source: z
     .string("La fuente no es válida")

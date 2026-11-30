@@ -57,6 +57,21 @@ describe("Given the QuotesService.createQuote function", () => {
     });
   });
 
+  describe("When the quote continues on the next page", () => {
+    it("Then it should store and return both pages", async () => {
+      const userId = newUserId();
+      const { ejemplar } = await addBook(userId);
+
+      const quote = await QuotesService.createQuote(
+        userId,
+        buildCreateQuoteDto(ejemplar.id, { page: 35, pageEnd: 36 }),
+      );
+
+      expect(quote).toMatchObject({ page: 35, pageEnd: 36 });
+      expect((await Quote.findById(quote.id))?.pageEnd).toBe(36);
+    });
+  });
+
   describe("When the quote has no page", () => {
     it("Then it should omit page from the result", async () => {
       const userId = newUserId();
@@ -142,6 +157,11 @@ describe("Given the QuotesService.createQuote function", () => {
     ["text has more than 5000 characters", { text: "a".repeat(5001) }, "text"],
     ["page is zero", { page: 0 }, "page"],
     ["page is not an integer", { page: 2.5 }, "page"],
+    ["pageEnd is zero", { pageEnd: 0 }, "pageEnd"],
+    ["pageEnd is not an integer", { page: 3, pageEnd: 4.5 }, "pageEnd"],
+    ["pageEnd equals the page", { page: 9, pageEnd: 9 }, "pageEnd"],
+    ["pageEnd is lower than the page", { page: 9, pageEnd: 8 }, "pageEnd"],
+    ["pageEnd comes without page", { page: undefined, pageEnd: 4 }, "pageEnd"],
     ["origin is unknown", { origin: "voz" }, "origin"],
     ["source is not a string", { ejemplarId: undefined, source: 5 }, "source"],
     [

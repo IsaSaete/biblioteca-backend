@@ -46,6 +46,7 @@ const createQuote = async (
       text: dto.text,
       origin: dto.origin,
       ...(dto.page !== undefined && { page: dto.page }),
+      ...(dto.pageEnd !== undefined && { pageEnd: dto.pageEnd }),
       ...(dto.source && { source: dto.source }),
     });
 
@@ -74,6 +75,7 @@ const createQuote = async (
     text: dto.text,
     origin: dto.origin,
     ...(dto.page !== undefined && { page: dto.page }),
+    ...(dto.pageEnd !== undefined && { pageEnd: dto.pageEnd }),
   });
 
   return mapQuoteToDto(quote.toObject(), ejemplar, book);
@@ -264,13 +266,37 @@ const updateQuote = async (
     );
   }
 
+  // La última página se valida contra la página que tendría la cita tras el
+  // cambio. Borrar la página borra también la última.
+  const page = dto.page === undefined ? current.quote.page : dto.page;
+  const pageEnd =
+    typeof dto.pageEnd === "number"
+      ? dto.pageEnd
+      : dto.page === null || dto.pageEnd === null
+        ? null
+        : current.quote.pageEnd;
+
+  if (
+    typeof pageEnd === "number" &&
+    (typeof page !== "number" || pageEnd <= page)
+  ) {
+    throw new ValidationError(
+      "VALIDATION_ERROR",
+      "La última página debe ser mayor que la primera",
+      "pageEnd",
+    );
+  }
+
   const $set = {
     ...(dto.text !== undefined && { text: dto.text }),
     ...(typeof dto.page === "number" && { page: dto.page }),
+    ...(typeof dto.pageEnd === "number" && { pageEnd: dto.pageEnd }),
     ...(typeof dto.source === "string" && { source: dto.source }),
   };
   const $unset = {
     ...(dto.page === null && { page: 1 as const }),
+    ...(pageEnd === null &&
+      typeof current.quote.pageEnd === "number" && { pageEnd: 1 as const }),
     ...(dto.source === null && { source: 1 as const }),
   };
 

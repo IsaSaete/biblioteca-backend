@@ -17,6 +17,7 @@ const mapQuoteToDto = (
   ...(ejemplar && book && { ejemplarId: ejemplar._id.toString() }),
   text: quote.text,
   ...(typeof quote.page === "number" && { page: quote.page }),
+  ...(typeof quote.pageEnd === "number" && { pageEnd: quote.pageEnd }),
   ...(!ejemplar && quote.source && { source: quote.source }),
   createdAt: quote.createdAt.toISOString(),
   ...(ejemplar &&

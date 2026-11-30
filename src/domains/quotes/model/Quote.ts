@@ -8,6 +8,8 @@ const quoteSchema = new Schema(
     ejemplarId: { type: Schema.Types.ObjectId, ref: "Ejemplar" },
     text: { type: String, required: true },
     page: { type: Number },
+    // Última página de una cita que continúa en la siguiente (D-078).
+    pageEnd: { type: Number },
     // Solo en citas sin libro: de dónde sale la cita.
     source: { type: String },
     origin: {
