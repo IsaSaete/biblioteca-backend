@@ -477,25 +477,104 @@ describe("Given the ExternalBooksService.searchExternal function", () => {
       });
     });
 
-    it("Then it should put first the titles that contain the text, ignoring accents and case", async () => {
-      const unrelated = buildExternalBook({
+    it("Then it should ask the providers without accents or capitals", async () => {
+      const provider = buildFakeProvider("google_books", { results: [] });
+      const search = jest.spyOn(provider, "search");
+      const service = createExternalBooksService([provider]);
+
+      await service.searchExternal({ q: "María República" });
+
+      expect(search).toHaveBeenCalledWith("maria republica", 10);
+    });
+
+    it("Then it should leave out the books that only mention the text elsewhere", async () => {
+      const mention = buildExternalBook({
         isbn: "9780000000002",
-        title: "Historia de la República Mexicana",
+        title: "Littérature et anarchie",
+        authors: ["Alain Pessin"],
+        publisher: "Presses Univ. du Mirail",
       });
       const match = buildExternalBook({
         isbn: "9780000000019",
         title: "María República",
+        authors: ["Agustín Gómez-Arcos"],
       });
       const service = createExternalBooksService([
-        buildFakeProvider("google_books", { results: [unrelated] }),
+        buildFakeProvider("google_books", { results: [mention] }),
         buildFakeProvider("open_library", { results: [match] }),
       ]);
 
       const books = await service.searchExternal({ q: "Maria republica" });
 
-      expect(books.map((book) => book.title)).toEqual([
-        "María República",
-        "Historia de la República Mexicana",
+      expect(books.map((book) => book.title)).toEqual(["María República"]);
+    });
+
+    it("Then it should match by author, by prefix and ignoring accents", async () => {
+      const service = createExternalBooksService([
+        buildFakeProvider("google_books", {
+          results: [
+            buildExternalBook({
+              isbn: undefined,
+              title: "La sombra del viento",
+              authors: ["Carlos Ruiz Zafón"],
+            }),
+          ],
+        }),
+      ]);
+
+      const byAuthorAndTitle = await service.searchExternal({
+        q: "ruiz zafon somb",
+      });
+
+      expect(byAuthorAndTitle).toHaveLength(1);
+    });
+
+    it("Then it should return every result when none matches the text", async () => {
+      const service = createExternalBooksService([
+        buildFakeProvider("google_books", {
+          results: [buildExternalBook({ title: "La sombra del viento" })],
+        }),
+      ]);
+
+      const books = await service.searchExternal({ q: "sonbra" });
+
+      expect(books).toHaveLength(1);
+    });
+
+    it("Then it should put first the exact title and, within each group, the most complete", async () => {
+      const poorExact = buildExternalBook({
+        isbn: undefined,
+        title: "María República",
+        publisher: undefined,
+        coverUrl: undefined,
+        coverSource: undefined,
+        publishedYear: 1976,
+      });
+      const completeExact = buildExternalBook({
+        isbn: "9788494218514",
+        title: "María República",
+        publisher: "Cabaret Voltaire",
+        coverUrl: undefined,
+        coverSource: undefined,
+        publishedYear: 2014,
+      });
+      const longerTitle = buildExternalBook({
+        isbn: "9780000000019",
+        title: "María República y otros relatos",
+      });
+      const service = createExternalBooksService([
+        buildFakeProvider("google_books", {
+          results: [longerTitle, poorExact],
+        }),
+        buildFakeProvider("open_library", { results: [completeExact] }),
+      ]);
+
+      const books = await service.searchExternal({ q: "maria republica" });
+
+      expect(books.map((book) => book.publishedYear)).toEqual([
+        2014,
+        1976,
+        longerTitle.publishedYear,
       ]);
     });
 
@@ -579,6 +658,55 @@ describe("Given the ExternalBooksService.searchExternal function", () => {
 
       expect(books).toHaveLength(1);
       expect(books[0]?.coverUrl).toBeUndefined();
+    });
+  });
+
+  describe("When the same search is repeated", () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("Then it should answer from memory, ignoring accents and capitals, without asking the providers again", async () => {
+      const provider = buildFakeProvider("google_books", {
+        results: [buildExternalBook({ title: "María República" })],
+      });
+      const search = jest.spyOn(provider, "search");
+      const service = createExternalBooksService([provider]);
+
+      const first = await service.searchExternal({ q: "María República" });
+      const second = await service.searchExternal({ q: "maria republica" });
+
+      expect(second).toEqual(first);
+      expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it("Then it should ask again once ten minutes have passed", async () => {
+      const provider = buildFakeProvider("google_books", {
+        results: [buildExternalBook({ title: "María República" })],
+      });
+      const search = jest.spyOn(provider, "search");
+      const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+      const service = createExternalBooksService([provider]);
+
+      await service.searchExternal({ q: "maria republica" });
+      now.mockReturnValue(1_000_000 + 10 * 60 * 1000 + 1);
+      await service.searchExternal({ q: "maria republica" });
+
+      expect(search).toHaveBeenCalledTimes(2);
+    });
+
+    it("Then it should not remember an answer given while a provider was down", async () => {
+      const failing = buildFakeProvider("open_library", { failing: true });
+      const working = buildFakeProvider("google_books", {
+        results: [buildExternalBook({ title: "María República" })],
+      });
+      const search = jest.spyOn(working, "search");
+      const service = createExternalBooksService([working, failing]);
+
+      await service.searchExternal({ q: "maria republica" });
+      await service.searchExternal({ q: "maria republica" });
+
+      expect(search).toHaveBeenCalledTimes(2);
     });
   });
 

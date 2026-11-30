@@ -204,17 +204,59 @@ const mergeResults = (lists: ExternalBookDto[][]): ExternalBookDto[] => {
   return [...merged.values()];
 };
 
-// Primero los que tienen en el título lo que se ha escrito, sin perder el orden
-// de cada grupo.
-const titleMatchesFirst = (
+const wordsOf = (text: string): string[] =>
+  normalizeText(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+// Los proveedores buscan en todo el texto (sinopsis, materias…) y devuelven
+// libros que solo citan lo escrito. Un resultado es relevante si cada palabra
+// escrita empieza alguna palabra de su título, autores o editorial.
+const isRelevant = (book: ExternalBookDto, text: string): boolean => {
+  const wanted = wordsOf(text);
+  const words = wordsOf(
+    [book.title, ...book.authors, book.publisher ?? ""].join(" "),
+  );
+
+  return wanted.every((word) => words.some((found) => found.startsWith(word)));
+};
+
+// 0 = el título es exactamente lo escrito, 1 = lo contiene, 2 = el resto.
+const titleRank = (book: ExternalBookDto, text: string): number => {
+  const title = normalizeText(book.title);
+  const wanted = normalizeText(text);
+
+  if (title === wanted) {
+    return 0;
+  }
+
+  return title.includes(wanted) ? 1 : 2;
+};
+
+const completeness = (book: ExternalBookDto): number =>
+  [
+    book.isbn,
+    book.publisher,
+    book.authors.length > 0,
+    book.publishedYear,
+    book.coverUrl,
+  ].filter(Boolean).length;
+
+// Se descartan los resultados que no tienen nada que ver con lo escrito (salvo
+// que ninguno lo tenga, p. ej. por una errata: entonces se dejan todos). Salen
+// primero los de título exacto, después los que lo contienen, y dentro de cada
+// grupo los más completos; a igualdad se respeta el orden de los proveedores.
+const relevantResultsFirst = (
   books: ExternalBookDto[],
   text: string,
 ): ExternalBookDto[] => {
-  const wanted = normalizeText(text);
-  const matches = (book: ExternalBookDto) =>
-    normalizeText(book.title).includes(wanted);
+  const relevant = books.filter((book) => isRelevant(book, text));
 
-  return [...books.filter(matches), ...books.filter((book) => !matches(book))];
+  return [...(relevant.length > 0 ? relevant : books)].sort(
+    (a, b) =>
+      titleRank(a, text) - titleRank(b, text) ||
+      completeness(b) - completeness(a),
+  );
 };
 
 // Para no gastar la cuota de los proveedores, solo se completa la portada de los
@@ -272,6 +314,12 @@ const completeCovers = async (
   );
 };
 
+// Las búsquedas por título se recuerdan un rato: repetirlas (volver atrás,
+// escribir de nuevo lo mismo) no vuelve a preguntar a los proveedores. Solo se
+// guardan las respuestas completas, sin ningún proveedor caído.
+const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+const SEARCH_CACHE_MAX_ENTRIES = 200;
+
 export interface ExternalBooksService {
   lookupByIsbn(query: unknown): Promise<ExternalBookDto>;
   searchExternal(query: unknown): Promise<ExternalBookDto[]>;
@@ -309,6 +357,28 @@ const createExternalBooksService = (
     }
 
     return { result: empty, anyFailed };
+  };
+
+  const searchCache = new Map<
+    string,
+    { results: ExternalBookDto[]; expiresAt: number }
+  >();
+
+  const rememberSearch = (key: string, results: ExternalBookDto[]): void => {
+    searchCache.delete(key);
+
+    if (searchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+      const oldest = searchCache.keys().next().value;
+
+      if (oldest !== undefined) {
+        searchCache.delete(oldest);
+      }
+    }
+
+    searchCache.set(key, {
+      results,
+      expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+    });
   };
 
   return {
@@ -351,10 +421,19 @@ const createExternalBooksService = (
     // hay ningún resultado, no se puede afirmar que no existan: es un 502.
     searchExternal: async (query) => {
       const text = validateSearchQuery(query);
+      // Los proveedores no dan lo mismo con tilde que sin ella, ni con
+      // mayúsculas: se les pregunta siempre sin ellas.
+      const searchableText = normalizeText(text);
+
+      const cached = searchCache.get(searchableText);
+
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.results;
+      }
 
       const answers = await Promise.allSettled(
         providers.map((provider) =>
-          provider.search(text, EXTERNAL_SEARCH_LIMIT),
+          provider.search(searchableText, EXTERNAL_SEARCH_LIMIT),
         ),
       );
 
@@ -377,7 +456,7 @@ const createExternalBooksService = (
         );
       });
 
-      const results = titleMatchesFirst(mergeResults(lists), text);
+      const results = relevantResultsFirst(mergeResults(lists), text);
 
       if (results.length === 0 && anyFailed) {
         throw providerUnavailable();
@@ -388,7 +467,15 @@ const createExternalBooksService = (
         providers,
       );
 
-      return completed.map(withSynopsisInBookLanguage).map(withNormalizedGenre);
+      const found = completed
+        .map(withSynopsisInBookLanguage)
+        .map(withNormalizedGenre);
+
+      if (!anyFailed) {
+        rememberSearch(searchableText, found);
+      }
+
+      return found;
     },
   };
 };
