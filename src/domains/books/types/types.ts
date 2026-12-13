@@ -57,6 +57,7 @@ export interface BookDto {
   language?: string;
   coverUrl?: string;
   coverSource?: CoverSource;
+  spineColor?: string;
   synopsis?: string;
   categories?: string[];
 }

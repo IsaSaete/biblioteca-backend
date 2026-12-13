@@ -17,6 +17,7 @@ const mapBookToDto = (book: BookRecord): BookDto => ({
   ...(book.language && { language: book.language }),
   ...(book.coverUrl && { coverUrl: book.coverUrl }),
   ...(book.coverUrl && book.coverSource && { coverSource: book.coverSource }),
+  ...(book.coverUrl && book.spineColor && { spineColor: book.spineColor }),
   ...(book.synopsis && { synopsis: book.synopsis }),
   ...(book.categories && { categories: [...book.categories] }),
 });

@@ -12,3 +12,8 @@ process.env.REFRESH_TOKEN_SECRET =
 process.env.RESEND = process.env.RESEND ?? "test-resend-key";
 process.env.GOOGLE_BOOKS_API_KEY =
   process.env.GOOGLE_BOOKS_API_KEY ?? "test-google-books-key";
+
+// Ningún test debe salir a internet: sin portada descargable, el color del lomo
+// simplemente no se calcula. Los tests que lo prueban pasan su propio `fetch`.
+globalThis.fetch = () =>
+  Promise.reject(new Error("fetch no disponible en los tests"));
