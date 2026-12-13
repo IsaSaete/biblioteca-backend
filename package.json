@@ -12,6 +12,7 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "migrate:genres": "tsx src/scripts/migrateBookGenres.ts",
+    "backfill:spine-colors": "tsx src/scripts/backfillSpineColors.ts",
     "test": "node --experimental-vm-modules node_modules/.bin/jest",
     "test:watch": "node --experimental-vm-modules node_modules/.bin/jest --watch",
     "prepare": "husky"
@@ -63,6 +64,7 @@
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "resend": "^6.32.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   }
 }
