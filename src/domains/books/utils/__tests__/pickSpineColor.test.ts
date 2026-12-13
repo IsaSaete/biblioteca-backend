@@ -34,21 +34,29 @@ describe("Given the spine color picked from a cover", () => {
     });
   });
 
-  describe("When the cover is plain white", () => {
-    it("Then it is not white, so the title can be read", () => {
-      const color = pickSpineColor(image([255, 255, 255], [255, 255, 255]));
+  const lightnessOf = (hex: string) => {
+    const [r, g, b] = parse(hex);
+
+    return (
+      (Math.max(r ?? 0, g ?? 0, b ?? 0) + Math.min(r ?? 0, g ?? 0, b ?? 0)) /
+      510
+    );
+  };
+
+  describe("When the cover is white", () => {
+    it("Then the spine is light, not a mid grey or another color", () => {
+      const color = pickSpineColor(image([255, 255, 255], [30, 120, 60])) ?? "";
 
       expect(color).toMatch(/^#[0-9a-f]{6}$/);
-      expect(color).not.toBe("#ffffff");
+      expect(lightnessOf(color)).toBeGreaterThan(0.7);
     });
   });
 
-  describe("When the cover is plain black", () => {
-    it("Then it is not black", () => {
-      const color = pickSpineColor(image([0, 0, 0], [0, 0, 0]));
+  describe("When the cover is black", () => {
+    it("Then the spine is dark", () => {
+      const color = pickSpineColor(image([0, 0, 0], [200, 60, 60])) ?? "";
 
-      expect(color).toMatch(/^#[0-9a-f]{6}$/);
-      expect(color).not.toBe("#000000");
+      expect(lightnessOf(color)).toBeLessThan(0.2);
     });
   });
 
@@ -76,9 +84,9 @@ describe("Given the spine color picked from a cover", () => {
         pickSpineColor(image([250, 240, 120], [250, 240, 120])) ?? "#000000",
       );
 
-      // Un amarillo pálido se oscurece: ya no es casi blanco.
+      // Un amarillo pálido se acota: ya no es casi blanco.
       expect((Math.max(r, g, b) + Math.min(r, g, b)) / 510).toBeLessThanOrEqual(
-        0.63,
+        0.83,
       );
     });
   });

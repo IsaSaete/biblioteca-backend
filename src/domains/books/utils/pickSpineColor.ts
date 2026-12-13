@@ -1,7 +1,7 @@
 // Elige el color del lomo de un libro a partir de su portada (D-082): el color
 // predominante del borde, que es el que más se parece al lomo real. Se
-// ignoran los casi blancos y casi negros y se ajusta la luminosidad para que el
-// texto sea legible sobre él.
+// ignoran los casi blancos y casi negros (salvo que el borde sea casi todo
+// blanco o negro) y se acota la luminosidad y la saturación.
 export interface RawPixels {
   // Píxeles RGB seguidos (3 bytes cada uno), fila a fila.
   data: Uint8Array;
@@ -13,12 +13,17 @@ const FRAME_WIDTH_SHARE = 0.09;
 const FRAME_HEIGHT_SHARE = 0.06;
 const MIN_LIGHTNESS = 0.08;
 const MAX_LIGHTNESS = 0.93;
-// Si casi todo el borde es blanco o negro, se usan todos los píxeles.
-const MIN_KEPT_SHARE = 0.05;
+// Si casi todo el borde es blanco o negro (una portada blanca, o negra), el
+// lomo también lo es: solo se ignoran blancos y negros cuando el borde tiene
+// color de verdad en una parte importante.
+const MIN_KEPT_SHARE = 0.25;
 const BASE_SCORE = 0.35;
-const MIN_OUTPUT_LIGHTNESS = 0.24;
-const MAX_OUTPUT_LIGHTNESS = 0.62;
-const MAX_OUTPUT_SATURATION = 0.75;
+// Rango en el que se deja el color: no tan oscuro que se pierda en una balda
+// oscura ni tan claro que se pierda en una clara. El texto del lomo cambia a
+// claro u oscuro según el contraste.
+const MIN_OUTPUT_LIGHTNESS = 0.16;
+const MAX_OUTPUT_LIGHTNESS = 0.82;
+const MAX_OUTPUT_SATURATION = 0.9;
 
 interface Bucket {
   count: number;

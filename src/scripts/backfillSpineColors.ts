@@ -11,7 +11,11 @@ import computeSpineColor from "../domains/books/service/computeSpineColor.js";
 //
 //   npm run backfill:spine-colors             # prueba
 //   npm run backfill:spine-colors -- --apply  # aplica (haz antes una copia en Atlas)
+//   npm run backfill:spine-colors -- --all --apply  # recalcula también los que ya tienen
 const shouldApply = process.argv.includes("--apply");
+// Con `--all` recalcula también los libros que ya tienen color (por ejemplo,
+// tras cambiar el algoritmo).
+const shouldRecomputeAll = process.argv.includes("--all");
 // Pausa entre portadas para no abusar de Google Books ni de Open Library.
 const PAUSE_MS = 250;
 
@@ -37,7 +41,7 @@ const run = async (): Promise<void> => {
 
   const books = await Book.find({
     coverUrl: { $type: "string" },
-    spineColor: null,
+    ...(shouldRecomputeAll ? {} : { spineColor: null }),
   })
     .select("title coverUrl")
     .lean();
