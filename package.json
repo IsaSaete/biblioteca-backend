@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "migrate:genres": "tsx src/scripts/migrateBookGenres.ts",
     "backfill:spine-colors": "tsx src/scripts/backfillSpineColors.ts",
+    "backfill:covers": "tsx src/scripts/backfillCovers.ts",
     "test": "node --experimental-vm-modules node_modules/.bin/jest",
     "test:watch": "node --experimental-vm-modules node_modules/.bin/jest --watch",
     "prepare": "husky"
