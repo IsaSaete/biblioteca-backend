@@ -62,6 +62,19 @@ describe("Given the PATCH /auth/me/preferences endpoint", () => {
     });
   });
 
+  describe("When a logged-in user chooses the shelf view", () => {
+    it("Then it should respond 200 with { preferences } and GET /auth/me should show it", async () => {
+      const cookie = await registerSession();
+
+      const response = await patchPreferences(cookie, { libraryView: "shelf" });
+      const me = await request(app).get("/auth/me").set("Cookie", cookie);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ preferences: { libraryView: "shelf" } });
+      expect(me.body.user.preferences).toEqual({ libraryView: "shelf" });
+    });
+  });
+
   describe("When the body is empty", () => {
     it("Then it should respond 200 with the current preferences", async () => {
       const cookie = await registerSession();

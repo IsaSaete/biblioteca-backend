@@ -1,6 +1,7 @@
 import Book from "../model/Book.js";
 import type { BookRecord } from "../mapper/mapBookToDto.js";
 import isDuplicateKeyError from "../utils/isDuplicateKeyError.js";
+import computeSpineColor from "./computeSpineColor.js";
 import type { CreateBookDto } from "../types/types.js";
 
 // Un Libro creado sin portada (porque el catálogo no la tenía) la recibe de
@@ -14,9 +15,16 @@ const fillMissingCover = async (
     return book;
   }
 
+  const spineColor = await computeSpineColor(dto.coverUrl);
   const updatedBook = await Book.findOneAndUpdate(
     { _id: book._id, coverUrl: null },
-    { $set: { coverUrl: dto.coverUrl, coverSource: dto.coverSource } },
+    {
+      $set: {
+        coverUrl: dto.coverUrl,
+        coverSource: dto.coverSource,
+        ...(spineColor && { spineColor }),
+      },
+    },
     { new: true },
   ).lean();
 
@@ -24,7 +32,7 @@ const fillMissingCover = async (
 };
 
 // Busca el Libro compartido por ISBN y, si no existe, lo crea. No modifica uno
-// existente, salvo para rellenarle la portada si no tenía. Lo usan el alta en
+// existente, salvo para rellenarle la portada (y su color de lomo) si no tenía. Lo usan el alta en
 // la biblioteca y la lista de deseos.
 const findOrCreateBook = async (
   dto: CreateBookDto,
@@ -39,7 +47,13 @@ const findOrCreateBook = async (
 
   try {
     const { status: _status, ...bookFields } = dto;
-    const createdBook = await Book.create(bookFields);
+    // El color del lomo se calcula al crear el libro; si no se puede, se
+    // guarda sin él y el frontend usa uno de respaldo.
+    const spineColor = await computeSpineColor(dto.coverUrl);
+    const createdBook = await Book.create({
+      ...bookFields,
+      ...(spineColor && { spineColor }),
+    });
 
     return { book: createdBook.toObject(), isNew: true };
   } catch (error) {

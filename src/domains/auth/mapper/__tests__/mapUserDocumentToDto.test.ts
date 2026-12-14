@@ -2,7 +2,7 @@ import User from "../../model/User.js";
 import mapUserDocumentToDto from "../mapUserDocumentToDto.js";
 
 const buildUser = (
-  preferences?: { libraryView?: "grid" | "list" },
+  preferences?: { libraryView?: "grid" | "list" | "shelf" },
   onboardingCompletedAt?: Date,
   avatarUpdatedAt?: Date,
 ) =>
@@ -33,6 +33,14 @@ describe("Given the mapUserDocumentToDto function", () => {
       expect(
         mapUserDocumentToDto(buildUser({ libraryView: "list" })).preferences,
       ).toEqual({ libraryView: "list" });
+    });
+  });
+
+  describe("When the user chose the shelf view", () => {
+    it("Then preferences.libraryView should be shelf", () => {
+      expect(
+        mapUserDocumentToDto(buildUser({ libraryView: "shelf" })).preferences,
+      ).toEqual({ libraryView: "shelf" });
     });
   });
 

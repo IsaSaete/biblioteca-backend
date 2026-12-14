@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import sharp from "sharp";
 import {
   clearMemoryDatabase,
   connectToMemoryDatabase,
@@ -321,6 +322,71 @@ describe("Given the BooksService.createBook function", () => {
         BooksService.createBook(userId, buildCreateBookDto()),
       ).rejects.toMatchObject({ code: "BOOK_ALREADY_IN_LIBRARY" });
       expect(await WishlistItem.countDocuments({ userId })).toBe(1);
+    });
+  });
+});
+
+describe("Given the spine color of a Book (D-082)", () => {
+  const realFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  const serveCover = async (): Promise<void> => {
+    const cover = await sharp({
+      create: {
+        width: 300,
+        height: 464,
+        channels: 3,
+        background: { r: 30, g: 60, b: 200 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    globalThis.fetch = async () =>
+      new Response(new Uint8Array(cover), {
+        headers: { "content-type": "image/jpeg" },
+      });
+  };
+
+  describe("When a book with a cover is created", () => {
+    it("Then the Book stores a spine color and the response carries it", async () => {
+      await serveCover();
+
+      const { book } = await BooksService.createBook(
+        newUserId(),
+        buildCreateBookDto(),
+      );
+
+      expect(book.spineColor).toMatch(/^#[0-9a-f]{6}$/);
+      expect((await Book.findOne())?.spineColor).toBe(book.spineColor);
+    });
+  });
+
+  describe("When the cover cannot be analysed", () => {
+    it("Then the book is created anyway, without spine color", async () => {
+      const { book } = await BooksService.createBook(
+        newUserId(),
+        buildCreateBookDto(),
+      );
+
+      expect(book.title).toBeDefined();
+      expect(book.spineColor).toBeUndefined();
+    });
+  });
+
+  describe("When a book has no cover", () => {
+    it("Then it has no spine color", async () => {
+      await serveCover();
+
+      const { book } = await BooksService.createBook(
+        newUserId(),
+        buildManualBookDto(),
+      );
+
+      expect(book.spineColor).toBeUndefined();
     });
   });
 });

@@ -8,7 +8,7 @@ export interface RegisterUserDto {
   acceptedTerms: boolean;
 }
 
-export const LIBRARY_VIEWS = ["grid", "list"] as const;
+export const LIBRARY_VIEWS = ["grid", "list", "shelf"] as const;
 
 export const DEFAULT_LIBRARY_VIEW = "grid";
 
