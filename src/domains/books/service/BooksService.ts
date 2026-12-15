@@ -9,6 +9,7 @@ import mapBookToDto, { type BookRecord } from "../mapper/mapBookToDto.js";
 import mapEjemplarToDto, {
   type EjemplarRecord,
 } from "../mapper/mapEjemplarToDto.js";
+import { assertCollectionBelongsTo } from "../../collections/service/CollectionsService.js";
 import findOrCreateBook from "./findOrCreateBook.js";
 import isDuplicateKeyError from "../utils/isDuplicateKeyError.js";
 import validateCreateBookDto from "../validator/validateCreateBookDto.js";
@@ -157,8 +158,10 @@ const buildSearchStages = (search: string): PipelineStage[] => {
 
 interface LibraryFilters {
   search?: string;
-  tag?: string;
+  tags?: string[];
   untagged?: boolean;
+  collection?: string;
+  uncollected?: boolean;
   favorite?: boolean;
   lent?: boolean;
 }
@@ -172,7 +175,15 @@ interface LibraryPipelineOptions extends LibraryFilters {
 // base de la tanda y del recuento total, para que ambos coincidan siempre.
 const buildFilteredLibraryStages = (
   userId: string,
-  { search, tag, untagged, favorite, lent }: LibraryFilters,
+  {
+    search,
+    tags,
+    untagged,
+    collection,
+    uncollected,
+    favorite,
+    lent,
+  }: LibraryFilters,
 ): PipelineStage[] => [
   {
     $match: {
@@ -182,10 +193,17 @@ const buildFilteredLibraryStages = (
       ...(lent && { loan: { $exists: true } }),
       // Sin etiquetas: ausente, nulo o vacío.
       ...(untagged && { tags: { $in: [null, []] } }),
-      // Etiqueta completa, sin distinguir mayúsculas.
-      ...(tag && {
-        tags: { $regex: `^${escapeRegex(tag)}$`, $options: "i" },
-      }),
+      // Cada etiqueta pedida, completa y sin distinguir mayúsculas: el libro
+      // debe tenerlas todas.
+      ...(tags &&
+        tags.length > 0 && {
+          $and: tags.map((tag) => ({
+            tags: { $regex: `^${escapeRegex(tag)}$`, $options: "i" },
+          })),
+        }),
+      ...(collection && { collectionId: new Types.ObjectId(collection) }),
+      // Sin colección: ausente o nula.
+      ...(uncollected && { collectionId: null }),
     },
   },
   {
@@ -247,16 +265,31 @@ const listLibrary = async (
 ): Promise<LibraryPageDto> => {
   const {
     search,
-    tag,
+    tags,
     untagged,
+    collection,
+    uncollected,
     favorite,
     lent,
     sort,
     cursor: rawCursor,
   } = validateListLibraryQuery(query);
+
+  if (collection) {
+    await assertCollectionBelongsTo(userId, collection);
+  }
+
   const cursor = rawCursor ? decodeLibraryCursor(rawCursor, sort) : undefined;
 
-  const filters = { search, tag, untagged, favorite, lent };
+  const filters = {
+    search,
+    tags,
+    untagged,
+    collection,
+    uncollected,
+    favorite,
+    lent,
+  };
 
   // La ordenación alfabética ignora mayúsculas y acentos (collation español).
   const [rows, totals] = await Promise.all([
@@ -411,6 +444,14 @@ const buildEjemplarUpdate = (dto: UpdateEjemplarDto, alreadyLent: boolean) => {
     );
   }
 
+  // `null` saca el libro de su colección; un id lo mueve a esa.
+  if (dto.collectionId !== undefined) {
+    assign(
+      "collectionId",
+      dto.collectionId && new Types.ObjectId(dto.collectionId),
+    );
+  }
+
   if (dto.tags) {
     if (dto.tags.length > 0) {
       $set.tags = dto.tags;
@@ -449,6 +490,11 @@ const updateEjemplar = async (
   }
 
   const dto = validateUpdateEjemplarDto(body);
+
+  if (dto.collectionId) {
+    await assertCollectionBelongsTo(userId, dto.collectionId);
+  }
+
   const alreadyLent = dto.loan
     ? Boolean(
         await Ejemplar.exists({ userId, bookId, loan: { $exists: true } }),
