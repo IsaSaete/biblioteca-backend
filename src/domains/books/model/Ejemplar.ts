@@ -41,6 +41,8 @@ const ejemplarSchema = new Schema(
     acquisitionDate: { type: Date },
     notes: { type: String },
     tags: { type: [String], default: undefined },
+    // Una sola colección (D-084) o ninguna.
+    collectionId: { type: Schema.Types.ObjectId, ref: "Collection" },
     loan: { type: loanSchema },
     overrides: { type: overridesSchema },
   },
@@ -50,6 +52,7 @@ const ejemplarSchema = new Schema(
 // Un usuario no puede tener dos veces el mismo Libro.
 ejemplarSchema.index({ userId: 1, bookId: 1 }, { unique: true });
 ejemplarSchema.index({ userId: 1 });
+ejemplarSchema.index({ userId: 1, collectionId: 1 });
 
 export type EjemplarDocument = InferSchemaType<typeof ejemplarSchema>;
 

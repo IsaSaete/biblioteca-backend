@@ -72,6 +72,8 @@ export interface UpdateEjemplarDto {
   acquisitionDate?: string | null;
   notes?: string | null;
   tags?: string[];
+  // El id de una colección del usuario, o `null` para sacarlo de ella.
+  collectionId?: string | null;
   favorite?: boolean;
   // `{ borrowerName }` presta (o cambia el nombre); `null` lo marca devuelto.
   loan?: { borrowerName: string } | null;
@@ -91,6 +93,7 @@ export interface EjemplarDto {
   acquisitionDate?: string;
   notes?: string;
   tags?: string[];
+  collectionId?: string;
   loan?: { borrowerName: string; lentAt: string };
   overrides?: Partial<BookEditableFields>;
   createdAt: string;
@@ -121,8 +124,11 @@ export type LibrarySort = "recent" | "oldest" | "alpha" | "alpha_desc";
 
 export interface ListLibraryQuery {
   search?: string;
-  tag?: string;
+  // Etiquetas pedidas: el libro debe tenerlas todas (D-084).
+  tags: string[];
   untagged: boolean;
+  collection?: string;
+  uncollected: boolean;
   favorite: boolean;
   lent: boolean;
   sort: LibrarySort;
