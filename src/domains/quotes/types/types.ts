@@ -28,6 +28,9 @@ export type QuotesSort = "recent" | "oldest" | "book" | "book_desc";
 
 export interface ListQuotesQuery {
   bookId?: string;
+  // Palabras que deben aparecer en el texto, la fuente, o el título o los autores
+  // del libro de la cita.
+  search?: string;
   sort: QuotesSort;
   unlinked: boolean;
   cursor?: string;

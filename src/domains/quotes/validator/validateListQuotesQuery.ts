@@ -2,9 +2,21 @@ import { z } from "zod";
 import ValidationError from "../../../shared/errors/ValidationError.js";
 import type { ListQuotesQuery } from "../types/types.js";
 
+export const MAX_SEARCH_LENGTH = 100;
+
 const listQuotesQuerySchema = z
   .object({
     bookId: z.string("El libro no es válido").min(1).optional(),
+    // Un texto vacío o solo de espacios equivale a no buscar.
+    search: z
+      .string("La búsqueda no es válida")
+      .trim()
+      .max(
+        MAX_SEARCH_LENGTH,
+        `La búsqueda no puede tener más de ${MAX_SEARCH_LENGTH} caracteres`,
+      )
+      .optional()
+      .transform((value) => value || undefined),
     unlinked: z
       .enum(["true", "false"], "El filtro no es válido")
       .default("false")
