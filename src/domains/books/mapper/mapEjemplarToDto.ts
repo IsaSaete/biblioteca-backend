@@ -37,6 +37,9 @@ const mapEjemplarToDto = (ejemplar: EjemplarRecord): EjemplarDto => {
     ...(ejemplar.notes && { notes: ejemplar.notes }),
     ...(ejemplar.tags &&
       ejemplar.tags.length > 0 && { tags: [...ejemplar.tags] }),
+    ...(ejemplar.collectionId && {
+      collectionId: ejemplar.collectionId.toString(),
+    }),
     ...(ejemplar.loan?.borrowerName && {
       loan: {
         borrowerName: ejemplar.loan.borrowerName,

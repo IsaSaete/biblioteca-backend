@@ -4,6 +4,7 @@ import Ejemplar from "../../books/model/Ejemplar.js";
 import mapBookToDto from "../../books/mapper/mapBookToDto.js";
 import mapEjemplarToDto from "../../books/mapper/mapEjemplarToDto.js";
 import WishlistItem from "../../wishlist/model/WishlistItem.js";
+import Collection from "../../collections/model/Collection.js";
 import Quote from "../../quotes/model/Quote.js";
 import mapQuoteToDto from "../../quotes/mapper/mapQuoteToDto.js";
 import type { UserDocument } from "../model/User.js";
@@ -18,10 +19,11 @@ const exportUserData = async (
 ): Promise<ExportDataDto> => {
   const owner = user._id;
 
-  const [ejemplares, quotes, wishlist] = await Promise.all([
+  const [ejemplares, quotes, wishlist, collections] = await Promise.all([
     Ejemplar.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
     Quote.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
     WishlistItem.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
+    Collection.find({ userId: owner }).sort({ normalizedName: 1 }).lean(),
   ]);
 
   const books = await Book.find({
@@ -50,6 +52,10 @@ const exportUserData = async (
         ? [{ book: mapBookToDto(book), ejemplar: mapEjemplarToDto(ejemplar) }]
         : [];
     }),
+    collections: collections.map((collection) => ({
+      id: collection._id.toString(),
+      name: collection.name,
+    })),
     wishlist: wishlist.flatMap((item) => {
       const book = booksById.get(item.bookId.toString());
 

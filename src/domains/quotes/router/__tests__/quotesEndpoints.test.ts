@@ -457,6 +457,49 @@ const addQuote = async (userId: string) => {
   return { book, ejemplar, id: stored.id as string };
 };
 
+describe("Given the GET /quotes endpoint with search", () => {
+  describe("When the user searches a word", () => {
+    it("Then it responds 200 with only the quotes that have it, and a total that agrees", async () => {
+      const { cookie, userId } = createSessionCookie();
+      const { ejemplar } = await addBook(userId);
+      await postQuote(
+        cookie,
+        buildCreateQuoteDto(ejemplar.id, { text: "El amor es ciego" }),
+      );
+      await postQuote(
+        cookie,
+        buildCreateQuoteDto(ejemplar.id, { text: "Otra cosa" }),
+      );
+
+      const response = await request(app)
+        .get("/quotes?search=AMOR")
+        .set("Cookie", cookie);
+
+      expect(response.status).toBe(200);
+      expect(response.body.total).toBe(1);
+      expect(
+        response.body.items.map((quote: { text: string }) => quote.text),
+      ).toEqual(["El amor es ciego"]);
+    });
+  });
+
+  describe("When the search is too long", () => {
+    it("Then it responds 400 VALIDATION_ERROR on search", async () => {
+      const { cookie } = createSessionCookie();
+
+      const response = await request(app)
+        .get(`/quotes?search=${"a".repeat(101)}`)
+        .set("Cookie", cookie);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toMatchObject({
+        code: "VALIDATION_ERROR",
+        field: "search",
+      });
+    });
+  });
+});
+
 describe("Given the GET /quotes/:id endpoint", () => {
   describe("When the quote belongs to the user", () => {
     it("Then it should respond 200 with { quote } in the contract shape", async () => {

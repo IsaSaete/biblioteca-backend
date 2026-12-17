@@ -31,13 +31,18 @@ afterAll(async () => {
 
 describe("Given the GET /stats endpoint", () => {
   describe("When a logged-in user has no data", () => {
-    it("Then it should respond 200 with { books: 0, quotes: 0, favorites: 0 }", async () => {
+    it("Then it should respond 200 with { books: 0, quotes: 0, favorites: 0, addedLast30Days: 0 }", async () => {
       const { cookie } = createSessionCookie();
 
       const response = await request(app).get("/stats").set("Cookie", cookie);
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ books: 0, quotes: 0, favorites: 0 });
+      expect(response.body).toEqual({
+        books: 0,
+        quotes: 0,
+        favorites: 0,
+        addedLast30Days: 0,
+      });
     });
   });
 
@@ -55,7 +60,12 @@ describe("Given the GET /stats endpoint", () => {
       const response = await request(app).get("/stats").set("Cookie", cookie);
 
       expect(response.status).toBe(200);
-      expect(response.body).toEqual({ books: 1, quotes: 2, favorites: 1 });
+      expect(response.body).toEqual({
+        books: 1,
+        quotes: 2,
+        favorites: 1,
+        addedLast30Days: 1,
+      });
     });
   });
 
