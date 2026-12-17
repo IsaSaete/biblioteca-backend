@@ -116,7 +116,12 @@ describe("Given two registered users and a library that only the first one has f
 
       expect(quotes.body).toEqual({ items: [], nextCursor: null, total: 0 });
       expect(books.body).toEqual({ items: [], nextCursor: null, total: 0 });
-      expect(stats.body).toEqual({ books: 0, quotes: 0, favorites: 0 });
+      expect(stats.body).toEqual({
+        books: 0,
+        quotes: 0,
+        favorites: 0,
+        addedLast30Days: 0,
+      });
     });
   });
 

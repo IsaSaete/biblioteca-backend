@@ -6,6 +6,7 @@ import UnauthorizedError from "../../../shared/errors/UnauthorizedError.js";
 import Ejemplar from "../../books/model/Ejemplar.js";
 import Quote from "../../quotes/model/Quote.js";
 import WishlistItem from "../../wishlist/model/WishlistItem.js";
+import Collection from "../../collections/model/Collection.js";
 import exportUserData from "./exportUserData.js";
 import sendEmailChangeConfirmationEmail from "../../../shared/email/sendEmailChangeConfirmationEmail.js";
 import sendEmailChangeNoticeEmail from "../../../shared/email/sendEmailChangeNoticeEmail.js";
@@ -602,6 +603,7 @@ const deleteAccount = async (userId: string, body: unknown): Promise<void> => {
 
   await Quote.deleteMany({ userId: user._id });
   await WishlistItem.deleteMany({ userId: user._id });
+  await Collection.deleteMany({ userId: user._id });
   await Ejemplar.deleteMany({ userId: user._id });
   await User.deleteOne({ _id: user._id });
 };

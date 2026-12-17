@@ -31,6 +31,8 @@ afterAll(async () => {
   await disconnectMemoryDatabase();
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const newUserId = (): string => new Types.ObjectId().toString();
 
 describe("Given the StatsService.getStats function", () => {
@@ -40,6 +42,7 @@ describe("Given the StatsService.getStats function", () => {
         books: 0,
         quotes: 0,
         favorites: 0,
+        addedLast30Days: 0,
       });
     });
   });
@@ -68,6 +71,7 @@ describe("Given the StatsService.getStats function", () => {
         books: 2,
         quotes: 2,
         favorites: 1,
+        addedLast30Days: 2,
       });
     });
   });
@@ -82,6 +86,7 @@ describe("Given the StatsService.getStats function", () => {
         books: 0,
         quotes: 2,
         favorites: 0,
+        addedLast30Days: 0,
       });
     });
   });
@@ -101,6 +106,7 @@ describe("Given the StatsService.getStats function", () => {
         books: 0,
         quotes: 0,
         favorites: 0,
+        addedLast30Days: 0,
       });
     });
   });
@@ -116,6 +122,44 @@ describe("Given the StatsService.getStats function", () => {
       await BooksService.updateEjemplar(userId, book.id, { favorite: false });
 
       expect((await StatsService.getStats(userId)).favorites).toBe(0);
+    });
+  });
+
+  describe("When some books were added more than 30 days ago", () => {
+    it("Then addedLast30Days should count only the recent ones, and books all of them", async () => {
+      const userId = newUserId();
+      await BooksService.createBook(userId, buildCreateBookDto());
+      const old = await BooksService.createBook(
+        userId,
+        buildCreateBookDto({ isbn: OTHER_EDITION_ISBN_13, title: "Marina" }),
+      );
+      // `createdAt` no se puede cambiar con Mongoose (es inmutable): se hace
+      // directo en la colección.
+      await Ejemplar.collection.updateOne(
+        { _id: new Types.ObjectId(old.ejemplar.id) },
+        { $set: { createdAt: new Date(Date.now() - 31 * DAY_MS) } },
+      );
+
+      const stats = await StatsService.getStats(userId);
+
+      expect(stats.books).toBe(2);
+      expect(stats.addedLast30Days).toBe(1);
+    });
+  });
+
+  describe("When a book was added just inside the 30 days", () => {
+    it("Then it should still count", async () => {
+      const userId = newUserId();
+      const { ejemplar } = await BooksService.createBook(
+        userId,
+        buildCreateBookDto(),
+      );
+      await Ejemplar.collection.updateOne(
+        { _id: new Types.ObjectId(ejemplar.id) },
+        { $set: { createdAt: new Date(Date.now() - 29 * DAY_MS) } },
+      );
+
+      expect((await StatsService.getStats(userId)).addedLast30Days).toBe(1);
     });
   });
 });

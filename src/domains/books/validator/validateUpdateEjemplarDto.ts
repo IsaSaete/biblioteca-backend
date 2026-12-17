@@ -53,6 +53,14 @@ const updateEjemplarSchema = z.object({
       ),
     )
     .optional(),
+  collectionId: z
+    .string("La colección no es válida")
+    .refine(
+      (value) => /^[0-9a-f]{24}$/i.test(value),
+      "La colección no es válida",
+    )
+    .nullable()
+    .optional(),
   favorite: z.boolean("El favorito no es válido").optional(),
   loan: loanSchema.nullable().optional(),
   overrides: z

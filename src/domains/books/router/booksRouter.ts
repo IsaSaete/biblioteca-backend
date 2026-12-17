@@ -35,6 +35,7 @@ export const createBooksRouter = (
   booksRouter.get("/", BooksController.listLibrary);
   // Antes de "/:id": si no, "tags" o "random" se leerían como un id de libro.
   booksRouter.get("/tags", BooksController.listTags);
+  booksRouter.get("/genres", BooksController.listGenres);
   booksRouter.get("/random", BooksController.getRandomBook);
   booksRouter.get("/:id", BooksController.getBook);
   booksRouter.patch(

@@ -22,6 +22,8 @@ jest.unstable_mockModule(
   }),
 );
 
+const { default: CollectionsService } =
+  await import("../../../collections/service/CollectionsService.js");
 const { default: BooksService } =
   await import("../../../books/service/BooksService.js");
 const { default: QuotesService } =
@@ -131,6 +133,23 @@ describe("Given the AuthService.exportData function", () => {
       const data = await AuthService.exportData(user.id);
 
       expect(data.wishlist[0]).not.toHaveProperty("note");
+    });
+  });
+
+  describe("When the user has collections", () => {
+    it("Then it should export their id and name, and not the ones of other users", async () => {
+      const { user } = await AuthService.registerUser(buildRegisterDto());
+      const { user: other } = await AuthService.registerUser(
+        buildRegisterDto({ email: "otra@example.com" }),
+      );
+      const mine = await CollectionsService.createCollection(user.id, {
+        name: "Política",
+      });
+      await CollectionsService.createCollection(other.id, { name: "Ajena" });
+
+      const data = await AuthService.exportData(user.id);
+
+      expect(data.collections).toEqual([{ id: mine.id, name: "Política" }]);
     });
   });
 
