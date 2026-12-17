@@ -72,6 +72,8 @@ npm run test:watch
 
 Jest: tests unitarios de `service/` (sin HTTP) y tests de integración de `router/` (endpoint completo), con fixtures reutilizables en `fixtures/` de cada dominio. Las reglas de fondo están arriba; la filosofía completa (Gherkin, AAA) está en `normas-desarrollo.md` y no se repite aquí.
 
+**En local, solo los tests que afectan a tus cambios**, más `npm run typecheck` y `npm run lint`: `npm test -- <rutas de lo que has tocado>` (no `npx jest`: los tests son ESM). **La batería completa no se lanza en local**: la ejecuta GitHub Actions al subir los cambios, y eso es lo que decide si una PR está en verde. Solo se lanza entera en local si se pide expresamente.
+
 ## Git
 
 Trunk Based Development. Ramas: `feature/`, `refactor/`, `bugfix/` + kebab-case, siempre desde `main` actualizado. **Nunca commitear directo a `main`** (única excepción: el primer commit de cada repositorio). Commits atómicos, imperativos, en inglés, con mayúscula inicial.
@@ -82,7 +84,7 @@ Trunk Based Development. Ramas: `feature/`, `refactor/`, `bugfix/` + kebab-case,
 
 Un endpoint/historia se considera terminado cuando, y solo cuando:
 
-- [ ] Los tests pasan (`npm run test`): cada endpoint con su test de integración y la lógica propia de `service/` con test unitario.
+- [ ] Los tests que afectan al cambio pasan en local (cada endpoint con su test de integración y la lógica propia de `service/` con test unitario); la batería completa pasa en GitHub Actions.
 - [ ] `npm run lint` y `npm run typecheck` sin errores.
 - [ ] Sin ningún `any` nuevo.
 - [ ] La respuesta (éxito y error) coincide exactamente con `api-contract.md`. Si la implementación necesita algo que el contrato no contempla, se detiene y se solicita confirmación humana — no se improvisa la forma ni se modifica el contrato unilateralmente.
