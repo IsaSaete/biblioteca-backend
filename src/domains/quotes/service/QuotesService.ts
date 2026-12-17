@@ -9,6 +9,7 @@ import {
   decodeLibraryCursor,
   encodeLibraryCursor,
 } from "../../books/utils/libraryCursor.js";
+import buildSearchPattern from "../../books/utils/buildSearchPattern.js";
 import Quote, { type QuoteDocument } from "../model/Quote.js";
 import mapQuoteToDto from "../mapper/mapQuoteToDto.js";
 import findQuotesByBook, { encodeBookOrderCursor } from "./findQuotesByBook.js";
@@ -81,10 +82,66 @@ const createQuote = async (
   return mapQuoteToDto(quote.toObject(), ejemplar, book);
 };
 
-// Las citas del usuario que cumplen el filtro por libro o por «sin libro».
+// Los ejemplares del usuario cuyo libro (con sus correcciones ya aplicadas) tiene
+// la palabra en el título o en algún autor, sin distinguir mayúsculas ni tildes.
+const findEjemplarIdsByWord = async (
+  userId: string,
+  word: string,
+): Promise<Types.ObjectId[]> => {
+  const match = { $regex: buildSearchPattern(word), $options: "i" };
+  const rows = await Ejemplar.aggregate<{ _id: Types.ObjectId }>([
+    { $match: { userId: new Types.ObjectId(userId) } },
+    {
+      $lookup: {
+        from: Book.collection.name,
+        localField: "bookId",
+        foreignField: "_id",
+        as: "book",
+      },
+    },
+    { $unwind: "$book" },
+    {
+      $addFields: {
+        title: { $ifNull: ["$overrides.title", "$book.title"] },
+        authors: { $ifNull: ["$overrides.authors", "$book.authors"] },
+      },
+    },
+    { $match: { $or: [{ title: match }, { authors: match }] } },
+    { $project: { _id: 1 } },
+  ]);
+
+  return rows.map((row) => row._id);
+};
+
+// Cada palabra debe aparecer en el texto de la cita, en su fuente o en el título
+// o los autores de su libro; las palabras se combinan todas entre sí.
+const buildSearchConditions = async (
+  userId: string,
+  search: string,
+): Promise<QueryFilter<QuoteDocument>[]> =>
+  Promise.all(
+    search.split(/\s+/).map(async (word) => {
+      const match = { $regex: buildSearchPattern(word), $options: "i" };
+
+      return {
+        $or: [
+          { text: match },
+          { source: match },
+          { ejemplarId: { $in: await findEjemplarIdsByWord(userId, word) } },
+        ],
+      };
+    }),
+  );
+
+// Las citas del usuario que cumplen el filtro por libro, por «sin libro» y por
+// las palabras buscadas.
 const buildQuotesFilter = async (
   userId: string,
-  { bookId, unlinked }: Pick<ListQuotesQuery, "bookId" | "unlinked">,
+  {
+    bookId,
+    unlinked,
+    search,
+  }: Pick<ListQuotesQuery, "bookId" | "unlinked" | "search">,
 ): Promise<QueryFilter<QuoteDocument>> => {
   const filter: QueryFilter<QuoteDocument> = { userId };
 
@@ -106,6 +163,10 @@ const buildQuotesFilter = async (
     filter.ejemplarId = ejemplar._id;
   }
 
+  if (search) {
+    filter.$and = await buildSearchConditions(userId, search);
+  }
+
   return filter;
 };
 
@@ -115,6 +176,7 @@ const listQuotes = async (
 ): Promise<QuotesPageDto> => {
   const {
     bookId,
+    search,
     unlinked,
     sort,
     cursor: rawCursor,
@@ -124,7 +186,7 @@ const listQuotes = async (
   const direction = sort === "recent" ? -1 : 1;
   const after = sort === "recent" ? "$lt" : "$gt";
 
-  const filter = await buildQuotesFilter(userId, { bookId, unlinked });
+  const filter = await buildQuotesFilter(userId, { bookId, unlinked, search });
 
   const total = await Quote.countDocuments(filter);
 
