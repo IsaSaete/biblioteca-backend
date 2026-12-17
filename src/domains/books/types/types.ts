@@ -120,12 +120,23 @@ export interface BookTagsDto {
   untaggedCount: number;
 }
 
+export interface BookGenreDto {
+  genre: string;
+  count: number;
+}
+
+export interface BookGenresDto {
+  items: BookGenreDto[];
+}
+
 export type LibrarySort = "recent" | "oldest" | "alpha" | "alpha_desc";
 
 export interface ListLibraryQuery {
   search?: string;
   // Etiquetas pedidas: el libro debe tenerlas todas (D-084).
   tags: string[];
+  // Géneros pedidos: el libro debe tenerlos todos (D-097).
+  genres: string[];
   untagged: boolean;
   collection?: string;
   uncollected: boolean;

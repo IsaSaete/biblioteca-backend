@@ -25,6 +25,7 @@ import {
 } from "../utils/libraryCursor.js";
 import type {
   BookEditableFields,
+  BookGenresDto,
   BookTagsDto,
   CreateBookDto,
   EjemplarDto,
@@ -156,9 +157,29 @@ const buildSearchStages = (search: string): PipelineStage[] => {
   ];
 };
 
+// Los géneros que se ven en la ficha: los que el usuario corrigió o, si no, los
+// del libro.
+const EFFECTIVE_GENRES = {
+  $ifNull: ["$overrides.categories", "$book.categories"],
+};
+
+// Cada género pedido, completo y sin distinguir mayúsculas: el libro debe
+// tenerlos todos (D-097).
+const buildGenreStages = (genres: string[]): PipelineStage[] => [
+  { $addFields: { effectiveGenres: EFFECTIVE_GENRES } },
+  {
+    $match: {
+      $and: genres.map((genre) => ({
+        effectiveGenres: { $regex: `^${escapeRegex(genre)}$`, $options: "i" },
+      })),
+    },
+  },
+];
+
 interface LibraryFilters {
   search?: string;
   tags?: string[];
+  genres?: string[];
   untagged?: boolean;
   collection?: string;
   uncollected?: boolean;
@@ -178,6 +199,7 @@ const buildFilteredLibraryStages = (
   {
     search,
     tags,
+    genres,
     untagged,
     collection,
     uncollected,
@@ -215,6 +237,7 @@ const buildFilteredLibraryStages = (
     },
   },
   { $unwind: "$book" },
+  ...(genres && genres.length > 0 ? buildGenreStages(genres) : []),
   ...(search ? buildSearchStages(search) : []),
 ];
 
@@ -266,6 +289,7 @@ const listLibrary = async (
   const {
     search,
     tags,
+    genres,
     untagged,
     collection,
     uncollected,
@@ -284,6 +308,7 @@ const listLibrary = async (
   const filters = {
     search,
     tags,
+    genres,
     untagged,
     collection,
     uncollected,
@@ -361,6 +386,49 @@ const listTags = async (userId: string): Promise<BookTagsDto> => {
   items.sort((a, b) => b.count - a.count || collator.compare(a.tag, b.tag));
 
   return { items, untaggedCount };
+};
+
+// Géneros en uso, los que se ven en la ficha, con el número de libros de cada
+// uno. «Poesía» y «poesía» son el mismo género: se muestra la grafía más usada.
+const listGenres = async (userId: string): Promise<BookGenresDto> => {
+  const rows = await Ejemplar.aggregate<{ genres?: string[] }>([
+    { $match: { userId: new Types.ObjectId(userId) } },
+    {
+      $lookup: {
+        from: Book.collection.name,
+        localField: "bookId",
+        foreignField: "_id",
+        as: "book",
+      },
+    },
+    { $unwind: "$book" },
+    { $project: { genres: EFFECTIVE_GENRES } },
+  ]);
+
+  const groups = new Map<string, Map<string, number>>();
+
+  for (const { genres } of rows) {
+    for (const genre of genres ?? []) {
+      const key = genre.toLocaleLowerCase("es");
+      const spellings = groups.get(key) ?? new Map<string, number>();
+
+      spellings.set(genre, (spellings.get(genre) ?? 0) + 1);
+      groups.set(key, spellings);
+    }
+  }
+
+  const collator = new Intl.Collator("es", { sensitivity: "base" });
+
+  const items = [...groups.values()].map((spellings) => {
+    const [genre] = [...spellings.entries()].sort((a, b) => b[1] - a[1])[0];
+    const count = [...spellings.values()].reduce((sum, uses) => sum + uses, 0);
+
+    return { genre, count };
+  });
+
+  items.sort((a, b) => b.count - a.count || collator.compare(a.genre, b.genre));
+
+  return { items };
 };
 
 // Un id mal formado o de otro usuario es lo mismo para el cliente: ese libro no
@@ -537,6 +605,7 @@ const BooksService = {
   createBook,
   listLibrary,
   listTags,
+  listGenres,
   getBook,
   getRandomBook,
   updateEjemplar,
