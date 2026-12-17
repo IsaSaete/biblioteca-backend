@@ -4,6 +4,8 @@ import type { ListLibraryQuery } from "../types/types.js";
 
 export const MAX_SEARCH_LENGTH = 100;
 export const MAX_TAG_FILTERS = 5;
+// Los géneros que admite un libro (el editor deja elegir hasta 3).
+export const MAX_GENRE_FILTERS = 3;
 
 const tagSchema = z
   .string("La etiqueta no es válida")
@@ -11,6 +13,14 @@ const tagSchema = z
   .max(
     MAX_SEARCH_LENGTH,
     `La etiqueta no puede tener más de ${MAX_SEARCH_LENGTH} caracteres`,
+  );
+
+const genreSchema = z
+  .string("El género no es válido")
+  .trim()
+  .max(
+    MAX_SEARCH_LENGTH,
+    `El género no puede tener más de ${MAX_SEARCH_LENGTH} caracteres`,
   );
 
 const listLibraryQuerySchema = z
@@ -39,6 +49,22 @@ const listLibraryQuerySchema = z
           .max(
             MAX_TAG_FILTERS,
             `Puedes filtrar por ${MAX_TAG_FILTERS} etiquetas como máximo`,
+          ),
+      ),
+    // Uno o varios géneros (`genre=a&genre=b`): el libro debe tenerlos todos
+    // (D-097). Un texto vacío o solo de espacios equivale a no filtrar.
+    genre: z
+      .union([genreSchema, z.array(genreSchema)], "El género no es válido")
+      .optional()
+      .transform((value) =>
+        [value ?? []].flat().filter((genre): genre is string => Boolean(genre)),
+      )
+      .pipe(
+        z
+          .array(z.string())
+          .max(
+            MAX_GENRE_FILTERS,
+            `Puedes filtrar por ${MAX_GENRE_FILTERS} géneros como máximo`,
           ),
       ),
     // Libros sin ninguna etiqueta («Sin catalogar»); no se combina con `tag`.
@@ -82,7 +108,11 @@ const listLibraryQuerySchema = z
     path: ["uncollected"],
     message: "No se puede filtrar por una colección y por libros sin colección",
   })
-  .transform(({ tag, ...query }) => ({ ...query, tags: tag }));
+  .transform(({ tag, genre, ...query }) => ({
+    ...query,
+    tags: tag,
+    genres: genre,
+  }));
 
 const validateListLibraryQuery = (query: unknown): ListLibraryQuery => {
   const result = listLibraryQuerySchema.safeParse(query);

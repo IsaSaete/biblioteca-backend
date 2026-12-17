@@ -963,3 +963,64 @@ describe("Given the book loan endpoints", () => {
     });
   });
 });
+
+describe("Given a GET /books/genres endpoint", () => {
+  describe("When the user has books with genres", () => {
+    it("Then it should respond 200 with the genres in use and their count", async () => {
+      const { cookie } = createSessionCookie();
+      await postBook(
+        cookie,
+        buildManualBookDto({ title: "Uno", categories: ["Terror"] }),
+      );
+      await postBook(
+        cookie,
+        buildManualBookDto({ title: "Dos", categories: ["Terror", "Humor"] }),
+      );
+
+      const response = await request(app)
+        .get("/books/genres")
+        .set("Cookie", cookie);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        items: [
+          { genre: "Terror", count: 2 },
+          { genre: "Humor", count: 1 },
+        ],
+      });
+    });
+  });
+
+  describe("When there is no session", () => {
+    it("Then it should respond 401", async () => {
+      const response = await request(app).get("/books/genres");
+
+      expect(response.status).toBe(401);
+    });
+  });
+});
+
+describe("Given a GET /books?genre= request", () => {
+  describe("When the user filters by a genre", () => {
+    it("Then it should respond 200 with only the books of that genre", async () => {
+      const { cookie } = createSessionCookie();
+      await postBook(
+        cookie,
+        buildManualBookDto({ title: "De terror", categories: ["Terror"] }),
+      );
+      await postBook(cookie, buildManualBookDto({ title: "Sin género" }));
+
+      const response = await request(app)
+        .get("/books")
+        .query({ genre: "terror" })
+        .set("Cookie", cookie);
+
+      expect(response.status).toBe(200);
+      expect(
+        response.body.items.map(
+          (item: { book: { title: string } }) => item.book.title,
+        ),
+      ).toEqual(["De terror"]);
+    });
+  });
+});

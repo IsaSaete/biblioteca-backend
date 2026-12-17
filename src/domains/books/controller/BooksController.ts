@@ -62,6 +62,20 @@ const listTags = async (
   }
 };
 
+const listGenres = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const genres = await BooksService.listGenres(getSessionUserId(req));
+
+    res.status(200).json(genres);
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getBook = async (
   req: Request<{ id: string }>,
   res: Response,
@@ -132,6 +146,7 @@ const BooksController = {
   createBook,
   listLibrary,
   listTags,
+  listGenres,
   getBook,
   getRandomBook,
   updateEjemplar,
