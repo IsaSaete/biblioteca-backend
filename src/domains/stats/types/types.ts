@@ -3,4 +3,5 @@ export interface StatsDto {
   quotes: number;
   favorites: number;
   addedLast30Days: number;
+  quotesAddedLast30Days: number;
 }

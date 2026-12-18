@@ -121,6 +121,7 @@ describe("Given two registered users and a library that only the first one has f
         quotes: 0,
         favorites: 0,
         addedLast30Days: 0,
+        quotesAddedLast30Days: 0,
       });
     });
   });
