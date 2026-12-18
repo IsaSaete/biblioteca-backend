@@ -9,10 +9,12 @@ API REST de **Glosa**, una biblioteca personal digital: cataloga los libros fís
 ## Qué hace
 
 - **Cuentas y sesión:** registro con verificación de correo, acceso, renovación de sesión, recuperación y cambio de contraseña y de email, descarga de todos los datos y eliminación de la cuenta.
-- **Biblioteca:** alta de libros por ISBN, por búsqueda de texto o a mano; listado paginado con búsqueda, orden y filtros; ficha con los datos de cada ejemplar, etiquetas, favoritos y préstamos.
-- **Lista de deseos y citas** vinculadas a cada libro.
+- **Biblioteca:** alta de libros por ISBN, por búsqueda de texto o a mano; listado paginado con búsqueda, orden y filtros (favoritos, prestados, etiquetas, géneros y colección); ficha con los datos de cada ejemplar, etiquetas, favoritos y préstamos.
+- **Colecciones:** carpetas con nombre; un libro está en una sola o en ninguna.
+- **Lista de deseos y citas** vinculadas a cada libro, o sueltas. Las citas se pueden buscar por texto.
+- **Color del lomo:** de cada portada se calcula el color que usa la vista Estantería; si falta (porque no se pudo descargar la portada), se recalcula al volver a consultar el libro.
 - **Catálogo externo:** consulta [Google Books](https://developers.google.com/books) y [Open Library](https://openlibrary.org/developers/api) (si uno no responde o le falta algo, completa con el otro) y normaliza sus categorías a un único género de un catálogo propio.
-- Estadísticas para la pantalla de inicio.
+- Estadísticas para Perfil: libros, citas, favoritos y lo añadido en los últimos 30 días.
 
 ### Un modelo inspirado en Discogs
 
@@ -20,15 +22,16 @@ El **`Libro`** (la edición identificada por su ISBN) es **compartido e inmutabl
 
 ## Stack
 
-| Área          | Tecnología                                                                    |
-| ------------- | ----------------------------------------------------------------------------- |
-| Servidor      | Node.js 22, Express 5, TypeScript (estricto, sin `any`)                       |
-| Base de datos | MongoDB con Mongoose 9                                                        |
-| Validación    | Zod                                                                           |
-| Seguridad     | JWT en cookies, protección CSRF, `helmet`, `express-rate-limit`, `bcrypt`     |
-| Correo        | [Resend](https://resend.com)                                                  |
-| Registro      | `pino` y `pino-http`                                                          |
-| Calidad       | Jest, supertest, `mongodb-memory-server`, ESLint, Prettier, Husky, commitlint |
+| Área          | Tecnología                                                                       |
+| ------------- | -------------------------------------------------------------------------------- |
+| Servidor      | Node.js 22, Express 5, TypeScript (estricto, sin `any`)                          |
+| Base de datos | MongoDB con Mongoose 9                                                           |
+| Validación    | Zod                                                                              |
+| Imágenes      | [sharp](https://sharp.pixelplumbing.com) (color del lomo a partir de la portada) |
+| Seguridad     | JWT en cookies, protección CSRF, `helmet`, `express-rate-limit`, `bcrypt`        |
+| Correo        | [Resend](https://resend.com)                                                     |
+| Registro      | `pino` y `pino-http`                                                             |
+| Calidad       | Jest, supertest, `mongodb-memory-server`, ESLint, Prettier, Husky, commitlint    |
 
 ## Requisitos
 
@@ -65,20 +68,22 @@ La API queda en `http://localhost:4000`. Comprueba que responde con `GET /` (dev
 
 ## Scripts
 
-| Comando                       | Qué hace                                                                                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run start:dev`           | Servidor de desarrollo con recarga                                                                                                         |
-| `npm run build` · `npm start` | Compila a `dist/` y arranca                                                                                                                |
-| `npm test` · `test:watch`     | Tests                                                                                                                                      |
-| `npm run lint` · `lint:fix`   | ESLint                                                                                                                                     |
-| `npm run typecheck`           | Comprueba los tipos sin compilar                                                                                                           |
-| `npm run migrate:genres`      | Mantenimiento: normaliza los géneros ya guardados. Es una **prueba** que no escribe nada; solo con `-- --apply` modifica la base de datos. |
+| Comando                         | Qué hace                                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run start:dev`             | Servidor de desarrollo con recarga                                                                                                         |
+| `npm run build` · `npm start`   | Compila a `dist/` y arranca                                                                                                                |
+| `npm test` · `test:watch`       | Tests                                                                                                                                      |
+| `npm run lint` · `lint:fix`     | ESLint                                                                                                                                     |
+| `npm run typecheck`             | Comprueba los tipos sin compilar                                                                                                           |
+| `npm run backfill:spine-colors` | Mantenimiento: calcula el color del lomo de los libros que ya tienen portada y aún no lo tienen. Prueba por defecto; `-- --apply` escribe. |
+| `npm run backfill:covers`       | Mantenimiento: busca en Open Library la portada de los libros que no la tienen. Prueba por defecto.                                        |
+| `npm run migrate:genres`        | Mantenimiento: normaliza los géneros ya guardados. Es una **prueba** que no escribe nada; solo con `-- --apply` modifica la base de datos. |
 
 ## Estructura
 
 ```
 src/
-├── domains/        # auth, books, quotes, wishlist, stats
+├── domains/        # auth, books, collections, quotes, wishlist, stats
 │   └── books/      # router · controller · service · validator · model · mapper · provider · utils
 ├── middleware/     # sesión, CORS, CSRF y manejo de errores
 ├── config/         # variables de entorno validadas con Zod
@@ -90,16 +95,17 @@ Cada dominio sigue las mismas capas: la ruta recibe, el controlador delega, el s
 
 ## API
 
-Cinco grupos de recursos y un endpoint de salud:
+Seis grupos de recursos y un endpoint de salud:
 
-| Grupo      | Rutas principales                                                                                                                                                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`     | `POST /auth/register`, `/login`, `/logout`, `/refresh`; recuperación de contraseña; `GET /auth/me` y perfil, avatar, verificación y cambio de email y de contraseña; `GET /auth/me/export` (descarga de datos); `DELETE /auth/me` |
-| `books`    | `GET /books`, `GET /books/:id`, `POST /books`, `PATCH /books/:id/ejemplar`, `DELETE /books/:id`; `GET /books/lookup-isbn?isbn=`, `GET /books/search-external?q=`, `GET /books/tags`                                               |
-| `wishlist` | `GET` y `POST /wishlist`, `PATCH` y `DELETE /wishlist/:id`, `POST /wishlist/:id/acquire`                                                                                                                                          |
-| `quotes`   | `GET` y `POST /quotes`, `GET`, `PATCH` y `DELETE /quotes/:id`, `GET /quotes/books`                                                                                                                                                |
-| `stats`    | `GET /stats`                                                                                                                                                                                                                      |
-| Salud      | `GET /` → `{ "message": "pong" }` (sin sesión; útil como Health Check)                                                                                                                                                            |
+| Grupo         | Rutas principales                                                                                                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`        | `POST /auth/register`, `/login`, `/logout`, `/refresh`; recuperación de contraseña; `GET /auth/me` y perfil, avatar, verificación y cambio de email y de contraseña; `GET /auth/me/export` (descarga de datos); `DELETE /auth/me` |
+| `books`       | `GET /books`, `GET /books/:id`, `POST /books`, `PATCH /books/:id/ejemplar`, `DELETE /books/:id`; `GET /books/lookup-isbn?isbn=`, `GET /books/search-external?q=`, `GET /books/tags`, `GET /books/genres`                          |
+| `collections` | `GET` y `POST /collections`, `PATCH` y `DELETE /collections/:id`                                                                                                                                                                  |
+| `wishlist`    | `GET` y `POST /wishlist`, `PATCH` y `DELETE /wishlist/:id`, `POST /wishlist/:id/acquire`                                                                                                                                          |
+| `quotes`      | `GET /quotes` (con `?search=`) y `POST /quotes`, `GET`, `PATCH` y `DELETE /quotes/:id`, `GET /quotes/books`                                                                                                                       |
+| `stats`       | `GET /stats`                                                                                                                                                                                                                      |
+| Salud         | `GET /` → `{ "message": "pong" }` (sin sesión; útil como Health Check)                                                                                                                                                            |
 
 Las rutas protegidas exigen la cookie de sesión y, las que modifican datos, la cabecera `X-CSRF-Token`. Los errores tienen siempre la forma `{ "error": { "code", "message", "field"? } }`.
 
