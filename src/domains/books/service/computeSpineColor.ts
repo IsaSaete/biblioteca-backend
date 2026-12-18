@@ -50,6 +50,25 @@ export const buildAnalysisUrl = (coverUrl: string): URL | undefined => {
   return undefined;
 };
 
+// Google solo tiene la versión grande (`zoom=2`) de algunas portadas: de las
+// demás devuelve el «image not available». Si la grande no sirve, se prueba con
+// la que trae la URL guardada, sin la esquina doblada. Solo para Google: Open
+// Library tiene una única versión.
+export const buildFallbackAnalysisUrl = (coverUrl: string): URL | undefined => {
+  const primary = buildAnalysisUrl(coverUrl);
+
+  if (!primary || primary.hostname !== GOOGLE_HOST) {
+    return undefined;
+  }
+
+  const url = new URL(coverUrl);
+
+  url.protocol = "https:";
+  url.searchParams.delete("edge");
+
+  return url.href === primary.href ? undefined : url;
+};
+
 // ¿Es el «image not available» de Google o el GIF vacío de Open Library?
 export const isPlaceholderImage = (width: number, height: number): boolean =>
   width <= 1 ||
@@ -79,23 +98,13 @@ const downloadCover = async (
   return bytes.length > MAX_IMAGE_BYTES ? undefined : bytes;
 };
 
-// El color del lomo de un libro a partir de su portada (D-082). Nunca falla: si
-// la portada no se puede descargar, no es una imagen o es un «no disponible»,
-// devuelve `undefined` y el frontend usa un color de respaldo. No debe impedir
-// que se guarde el libro.
-const computeSpineColor = async (
-  coverUrl: string | undefined,
-  {
-    fetchFn = fetch,
-    timeoutMs = FETCH_TIMEOUT_MS,
-  }: ComputeSpineColorOptions = {},
+// El color de una URL de portada, o `undefined` si no se puede descargar, no es
+// una imagen o es un «no disponible». Nunca lanza.
+const colorFromUrl = async (
+  url: URL,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
 ): Promise<string | undefined> => {
-  const url = coverUrl ? buildAnalysisUrl(coverUrl) : undefined;
-
-  if (!url) {
-    return undefined;
-  }
-
   try {
     const bytes = await downloadCover(url, fetchFn, timeoutMs);
 
@@ -120,6 +129,37 @@ const computeSpineColor = async (
   } catch {
     return undefined;
   }
+};
+
+// El color del lomo de un libro a partir de su portada (D-082). Nunca falla: si
+// la portada no se puede descargar, no es una imagen o es un «no disponible»,
+// devuelve `undefined` y el frontend usa un color de respaldo. No debe impedir
+// que se guarde el libro.
+const computeSpineColor = async (
+  coverUrl: string | undefined,
+  {
+    fetchFn = fetch,
+    timeoutMs = FETCH_TIMEOUT_MS,
+  }: ComputeSpineColorOptions = {},
+): Promise<string | undefined> => {
+  if (!coverUrl) {
+    return undefined;
+  }
+
+  const candidates = [
+    buildAnalysisUrl(coverUrl),
+    buildFallbackAnalysisUrl(coverUrl),
+  ].filter((url): url is URL => url !== undefined);
+
+  for (const url of candidates) {
+    const color = await colorFromUrl(url, fetchFn, timeoutMs);
+
+    if (color) {
+      return color;
+    }
+  }
+
+  return undefined;
 };
 
 export default computeSpineColor;

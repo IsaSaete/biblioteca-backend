@@ -1,4 +1,5 @@
 import { Types, type PipelineStage } from "mongoose";
+import fillMissingSpineColors from "./fillMissingSpineColors.js";
 import ConflictError from "../../../shared/errors/ConflictError.js";
 import NotFoundError from "../../../shared/errors/NotFoundError.js";
 import Book from "../model/Book.js";
@@ -329,6 +330,8 @@ const listLibrary = async (
   ]);
 
   const pageRows = rows.slice(0, LIBRARY_PAGE_SIZE);
+  // Sin esperarlo: los libros sin color de lomo lo recibirán en la próxima consulta.
+  void fillMissingSpineColors(pageRows.map((row) => row.book));
   const lastRow = pageRows.at(-1);
   const hasMore = rows.length > LIBRARY_PAGE_SIZE;
 
@@ -447,6 +450,8 @@ const getBook = async (
   if (!ejemplar || !book) {
     throw BOOK_NOT_FOUND;
   }
+
+  void fillMissingSpineColors([book]);
 
   return { book: mapBookToDto(book), ejemplar: mapEjemplarToDto(ejemplar) };
 };
