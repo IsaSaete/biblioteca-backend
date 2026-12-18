@@ -42,6 +42,7 @@ describe("Given the GET /stats endpoint", () => {
         quotes: 0,
         favorites: 0,
         addedLast30Days: 0,
+        quotesAddedLast30Days: 0,
       });
     });
   });
@@ -65,6 +66,7 @@ describe("Given the GET /stats endpoint", () => {
         quotes: 2,
         favorites: 1,
         addedLast30Days: 1,
+        quotesAddedLast30Days: 2,
       });
     });
   });

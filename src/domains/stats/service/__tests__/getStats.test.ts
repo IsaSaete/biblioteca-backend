@@ -43,6 +43,7 @@ describe("Given the StatsService.getStats function", () => {
         quotes: 0,
         favorites: 0,
         addedLast30Days: 0,
+        quotesAddedLast30Days: 0,
       });
     });
   });
@@ -72,6 +73,7 @@ describe("Given the StatsService.getStats function", () => {
         quotes: 2,
         favorites: 1,
         addedLast30Days: 2,
+        quotesAddedLast30Days: 2,
       });
     });
   });
@@ -87,6 +89,7 @@ describe("Given the StatsService.getStats function", () => {
         quotes: 2,
         favorites: 0,
         addedLast30Days: 0,
+        quotesAddedLast30Days: 2,
       });
     });
   });
@@ -107,6 +110,7 @@ describe("Given the StatsService.getStats function", () => {
         quotes: 0,
         favorites: 0,
         addedLast30Days: 0,
+        quotesAddedLast30Days: 0,
       });
     });
   });
@@ -160,6 +164,41 @@ describe("Given the StatsService.getStats function", () => {
       );
 
       expect((await StatsService.getStats(userId)).addedLast30Days).toBe(1);
+    });
+  });
+});
+
+describe("Given the quotes added in the last 30 days", () => {
+  describe("When some quotes are older than 30 days", () => {
+    it("Then quotesAddedLast30Days should count only the recent ones, and quotes all of them", async () => {
+      const userId = newUserId();
+      await QuotesService.createQuote(userId, buildCreateQuoteDto(undefined));
+      const old = await QuotesService.createQuote(
+        userId,
+        buildCreateQuoteDto(undefined),
+      );
+      await Quote.collection.updateOne(
+        { _id: new Types.ObjectId(old.id) },
+        { $set: { createdAt: new Date(Date.now() - 31 * DAY_MS) } },
+      );
+
+      const stats = await StatsService.getStats(userId);
+
+      expect(stats.quotes).toBe(2);
+      expect(stats.quotesAddedLast30Days).toBe(1);
+    });
+  });
+
+  describe("When another user added quotes recently", () => {
+    it("Then they should not count for this user", async () => {
+      await QuotesService.createQuote(
+        newUserId(),
+        buildCreateQuoteDto(undefined),
+      );
+
+      const stats = await StatsService.getStats(newUserId());
+
+      expect(stats.quotesAddedLast30Days).toBe(0);
     });
   });
 });
