@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import computeSpineColor, {
   buildAnalysisUrl,
+  buildFallbackAnalysisUrl,
   isPlaceholderImage,
 } from "../computeSpineColor.js";
 
@@ -153,6 +154,84 @@ describe("Given the computeSpineColor function", () => {
             "content-length": String(5 * 1024 * 1024),
           },
         });
+
+      expect(await computeSpineColor(GOOGLE_URL, { fetchFn })).toBeUndefined();
+    });
+  });
+});
+
+describe("Given the fallback url a cover is analysed from", () => {
+  describe("When the cover comes from Google Books at zoom 1", () => {
+    it("Then it is the stored url without the curled corner, still at zoom 1", () => {
+      const url = buildFallbackAnalysisUrl(GOOGLE_URL);
+
+      expect(url?.searchParams.get("zoom")).toBe("1");
+      expect(url?.searchParams.has("edge")).toBe(false);
+      expect(url?.searchParams.get("id")).toBe("abc");
+    });
+  });
+
+  describe("When the cover is already at zoom 2 or comes from another provider", () => {
+    it("Then there is no other url to try", () => {
+      expect(
+        buildFallbackAnalysisUrl(GOOGLE_URL.replace("zoom=1", "zoom=2")),
+      ).toBeUndefined();
+      expect(
+        buildFallbackAnalysisUrl("https://covers.openlibrary.org/b/id/1-M.jpg"),
+      ).toBeUndefined();
+      expect(
+        buildFallbackAnalysisUrl("https://example.com/c.jpg"),
+      ).toBeUndefined();
+    });
+  });
+});
+
+describe("Given a Google cover that only exists at the small size", () => {
+  describe("When zoom 2 answers the placeholder", () => {
+    it("Then the color comes from the stored size", async () => {
+      const requested: string[] = [];
+      const placeholder = await buildCover(300, 391);
+      const real = await buildCover(128, 195);
+      const fetchFn: typeof fetch = async (input) => {
+        const url = new URL(String(input));
+        requested.push(url.searchParams.get("zoom") ?? "");
+
+        return new Response(
+          new Uint8Array(
+            url.searchParams.get("zoom") === "2" ? placeholder : real,
+          ),
+          { headers: { "content-type": "image/jpeg" } },
+        );
+      };
+
+      const color = await computeSpineColor(GOOGLE_URL, { fetchFn });
+
+      expect(color).toMatch(/^#[0-9a-f]{6}$/);
+      expect(requested).toEqual(["2", "1"]);
+    });
+  });
+
+  describe("When zoom 2 already gives a real cover", () => {
+    it("Then the stored size is not downloaded", async () => {
+      const requested: string[] = [];
+      const real = await buildCover();
+      const fetchFn: typeof fetch = async (input) => {
+        requested.push(new URL(String(input)).searchParams.get("zoom") ?? "");
+
+        return new Response(new Uint8Array(real), {
+          headers: { "content-type": "image/jpeg" },
+        });
+      };
+
+      await computeSpineColor(GOOGLE_URL, { fetchFn });
+
+      expect(requested).toEqual(["2"]);
+    });
+  });
+
+  describe("When neither size gives a cover", () => {
+    it("Then there is no color", async () => {
+      const fetchFn = answer(await buildCover(300, 391));
 
       expect(await computeSpineColor(GOOGLE_URL, { fetchFn })).toBeUndefined();
     });
