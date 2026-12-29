@@ -109,4 +109,11 @@ describe("Given the categories of a provider", () => {
       expect(selectGenre([])).toEqual({ genre: undefined, unmapped: [] });
     });
   });
+
+  describe("When the provider says it is a novel in Spanish", () => {
+    it("Then it gives Novela, leaving it out if there is a specific genre", () => {
+      expect(selectGenre(["Novelas"]).genre).toBe("Novela");
+      expect(selectGenre(["Novela", "Romance"]).genre).toBe("Romance");
+    });
+  });
 });
