@@ -4,6 +4,7 @@
 // `selectGenre` (categorías sin reconocer) tras usar la app.
 export const GENRES = [
   "Ficción",
+  "Novela",
   "Ciencia ficción",
   "Fantasía",
   "Terror",
@@ -55,14 +56,15 @@ export const GENRES = [
 
 export type Genre = (typeof GENRES)[number];
 
-// «Ficción» no dice qué tipo de libro es: solo se elige si no hay nada más
-// específico.
-export const GENERIC_GENRES: readonly Genre[] = ["Ficción"];
+// «Ficción» y «Novela» no dicen qué tipo de libro es: solo se eligen si no hay
+// nada más específico.
+export const GENERIC_GENRES: readonly Genre[] = ["Ficción", "Novela"];
 
 // Alias exactos, ya sin acentos y en minúsculas (se normalizan igualmente al
 // cargarlos, así que se pueden escribir con acentos).
 export const GENRE_ALIASES: Record<Genre, readonly string[]> = {
-  Ficción: ["fiction", "novela", "novelas", "literature", "literatura"],
+  Ficción: ["fiction", "literature", "literatura"],
+  Novela: ["novela", "novelas"],
   "Ciencia ficción": [
     "science fiction",
     "ciencia-ficción",
