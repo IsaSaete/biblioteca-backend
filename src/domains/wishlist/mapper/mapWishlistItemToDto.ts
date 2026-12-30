@@ -14,6 +14,7 @@ const mapWishlistItemToDto = (
   id: item._id.toString(),
   book: mapBookToDto(book),
   ...(item.note && { note: item.note }),
+  ...(item.collectionId && { collectionId: item.collectionId.toString() }),
   createdAt: item.createdAt.toISOString(),
 });
 

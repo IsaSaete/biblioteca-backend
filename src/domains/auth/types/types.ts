@@ -85,5 +85,11 @@ export interface ExportDataDto {
   books: { book: BookDto; ejemplar: EjemplarDto }[];
   quotes: QuoteDto[];
   collections: { id: string; name: string }[];
-  wishlist: { book: BookDto; note?: string; createdAt: string }[];
+  wishlistCollections: { id: string; name: string }[];
+  wishlist: {
+    book: BookDto;
+    note?: string;
+    collectionId?: string;
+    createdAt: string;
+  }[];
 }

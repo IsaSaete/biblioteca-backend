@@ -3,6 +3,7 @@ import Book from "../../books/model/Book.js";
 import Ejemplar from "../../books/model/Ejemplar.js";
 import mapBookToDto from "../../books/mapper/mapBookToDto.js";
 import mapEjemplarToDto from "../../books/mapper/mapEjemplarToDto.js";
+import WishlistCollection from "../../wishlist/model/WishlistCollection.js";
 import WishlistItem from "../../wishlist/model/WishlistItem.js";
 import Collection from "../../collections/model/Collection.js";
 import Quote from "../../quotes/model/Quote.js";
@@ -19,12 +20,18 @@ const exportUserData = async (
 ): Promise<ExportDataDto> => {
   const owner = user._id;
 
-  const [ejemplares, quotes, wishlist, collections] = await Promise.all([
-    Ejemplar.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
-    Quote.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
-    WishlistItem.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
-    Collection.find({ userId: owner }).sort({ normalizedName: 1 }).lean(),
-  ]);
+  const [ejemplares, quotes, wishlist, collections, wishlistCollections] =
+    await Promise.all([
+      Ejemplar.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
+      Quote.find({ userId: owner }).sort({ createdAt: 1, _id: 1 }).lean(),
+      WishlistItem.find({ userId: owner })
+        .sort({ createdAt: 1, _id: 1 })
+        .lean(),
+      Collection.find({ userId: owner }).sort({ normalizedName: 1 }).lean(),
+      WishlistCollection.find({ userId: owner })
+        .sort({ normalizedName: 1 })
+        .lean(),
+    ]);
 
   const books = await Book.find({
     _id: {
@@ -56,6 +63,10 @@ const exportUserData = async (
       id: collection._id.toString(),
       name: collection.name,
     })),
+    wishlistCollections: wishlistCollections.map((collection) => ({
+      id: collection._id.toString(),
+      name: collection.name,
+    })),
     wishlist: wishlist.flatMap((item) => {
       const book = booksById.get(item.bookId.toString());
 
@@ -64,6 +75,9 @@ const exportUserData = async (
             {
               book: mapBookToDto(book),
               ...(item.note && { note: item.note }),
+              ...(item.collectionId && {
+                collectionId: item.collectionId.toString(),
+              }),
               createdAt: item.createdAt.toISOString(),
             },
           ]

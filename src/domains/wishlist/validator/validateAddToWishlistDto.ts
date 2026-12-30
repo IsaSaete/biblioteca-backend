@@ -17,7 +17,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const validateAddToWishlistDto = (body: unknown): AddToWishlistDto => {
   // El estado de lectura no existe en un deseado: si llega, se ignora.
-  const { note, status: _status, ...bookFields } = isRecord(body) ? body : {};
+  const {
+    note,
+    collectionId,
+    status: _status,
+    ...bookFields
+  } = isRecord(body) ? body : {};
 
   const book = validateCreateBookDto(isRecord(body) ? bookFields : body);
   const parsedNote = noteSchema.safeParse(note);
@@ -30,7 +35,19 @@ const validateAddToWishlistDto = (body: unknown): AddToWishlistDto => {
     );
   }
 
-  return { book, ...(parsedNote.data && { note: parsedNote.data }) };
+  if (collectionId != null && typeof collectionId !== "string") {
+    throw new ValidationError(
+      "VALIDATION_ERROR",
+      "La colección no es válida",
+      "collectionId",
+    );
+  }
+
+  return {
+    book,
+    ...(parsedNote.data && { note: parsedNote.data }),
+    ...(collectionId && { collectionId }),
+  };
 };
 
 export default validateAddToWishlistDto;

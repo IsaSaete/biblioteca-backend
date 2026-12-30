@@ -12,6 +12,7 @@ const updateWishlistItemSchema = z.object({
     )
     .nullable()
     .optional(),
+  collectionId: z.string("La colección no es válida").nullable().optional(),
 });
 
 const validateUpdateWishlistItemDto = (
