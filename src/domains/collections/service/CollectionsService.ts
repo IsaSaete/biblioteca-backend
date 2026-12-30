@@ -20,7 +20,7 @@ export const COLLECTION_NOT_FOUND = new NotFoundError(
   "La colección no existe",
 );
 
-const COLLECTION_NAME_TAKEN = new ConflictError(
+export const COLLECTION_NAME_TAKEN = new ConflictError(
   "COLLECTION_NAME_TAKEN",
   "Ya tienes una colección con ese nombre",
 );

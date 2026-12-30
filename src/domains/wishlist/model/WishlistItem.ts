@@ -8,6 +8,7 @@ const wishlistItemSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     bookId: { type: Schema.Types.ObjectId, ref: "Book", required: true },
     note: { type: String },
+    collectionId: { type: Schema.Types.ObjectId, ref: "WishlistCollection" },
   },
   { timestamps: true },
 );

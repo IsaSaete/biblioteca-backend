@@ -1,4 +1,4 @@
-import { Types, type QueryFilter } from "mongoose";
+import { Types, type PipelineStage } from "mongoose";
 import ConflictError from "../../../shared/errors/ConflictError.js";
 import NotFoundError from "../../../shared/errors/NotFoundError.js";
 import Book from "../../books/model/Book.js";
@@ -13,15 +13,20 @@ import {
 } from "../../books/utils/libraryCursor.js";
 import findOrCreateBook from "../../books/service/findOrCreateBook.js";
 import isDuplicateKeyError from "../../books/utils/isDuplicateKeyError.js";
-import WishlistItem, {
-  type WishlistItemDocument,
-} from "../model/WishlistItem.js";
-import mapWishlistItemToDto from "../mapper/mapWishlistItemToDto.js";
+import WishlistItem from "../model/WishlistItem.js";
+import mapWishlistItemToDto, {
+  type WishlistItemRecord,
+} from "../mapper/mapWishlistItemToDto.js";
 import validateAcquireWishlistItemDto from "../validator/validateAcquireWishlistItemDto.js";
 import validateUpdateWishlistItemDto from "../validator/validateUpdateWishlistItemDto.js";
 import validateListWishlistQuery from "../validator/validateListWishlistQuery.js";
 import validateAddToWishlistDto from "../validator/validateAddToWishlistDto.js";
-import type { WishlistItemDto, WishlistPageDto } from "../types/types.js";
+import { assertWishlistCollectionBelongsTo } from "./WishlistCollectionsService.js";
+import type {
+  WishlistItemDto,
+  WishlistPageDto,
+  WishlistSort,
+} from "../types/types.js";
 
 export const WISHLIST_PAGE_SIZE = 24;
 
@@ -48,6 +53,12 @@ const addToWishlist = async (
   body: unknown,
 ): Promise<WishlistItemDto> => {
   const dto = validateAddToWishlistDto(body);
+
+  // Antes de crear nada: una colección ajena no debe dejar un Libro huérfano.
+  if (dto.collectionId) {
+    await assertWishlistCollectionBelongsTo(userId, dto.collectionId);
+  }
+
   const { book, isNew } = await findOrCreateBook(dto.book);
 
   if (!isNew && (await Ejemplar.exists({ userId, bookId: book._id }))) {
@@ -59,6 +70,7 @@ const addToWishlist = async (
       userId,
       bookId: book._id,
       ...(dto.note && { note: dto.note }),
+      ...(dto.collectionId && { collectionId: dto.collectionId }),
     });
 
     return mapWishlistItemToDto(item.toObject(), book);
@@ -71,68 +83,107 @@ const addToWishlist = async (
   }
 };
 
-// Más reciente primero. El cursor guarda la posición del último deseado
-// entregado (fecha y id, para desempatar los guardados en el mismo instante).
+// Cada orden recorre un campo en una dirección; el `_id` desempata. El cursor
+// guarda el valor de ese campo del último deseado entregado.
+const SORT_RULES: Record<
+  WishlistSort,
+  { path: "createdAt" | "book.title"; direction: 1 | -1 }
+> = {
+  recent: { path: "createdAt", direction: -1 },
+  oldest: { path: "createdAt", direction: 1 },
+  alpha: { path: "book.title", direction: 1 },
+  alpha_desc: { path: "book.title", direction: -1 },
+};
+
+type WishlistRow = WishlistItemRecord & { book: BookRecord };
+
 const listWishlist = async (
   userId: string,
   query: unknown,
 ): Promise<WishlistPageDto> => {
-  const { cursor: rawCursor } = validateListWishlistQuery(query);
-  const cursor = rawCursor
-    ? decodeLibraryCursor(rawCursor, "recent")
-    : undefined;
-  const owner = new Types.ObjectId(userId);
+  const {
+    sort,
+    collection,
+    uncollected,
+    cursor: rawCursor,
+  } = validateListWishlistQuery(query);
 
-  const total = await WishlistItem.countDocuments({ userId: owner });
+  if (collection) {
+    await assertWishlistCollectionBelongsTo(userId, collection);
+  }
 
-  const pageFilter: QueryFilter<WishlistItemDocument> = cursor
-    ? {
-        userId: owner,
+  const cursor = rawCursor ? decodeLibraryCursor(rawCursor, sort) : undefined;
+  const { path, direction } = SORT_RULES[sort];
+  const match = {
+    userId: new Types.ObjectId(userId),
+    ...(collection && { collectionId: new Types.ObjectId(collection) }),
+    // Sin colección: ausente o nula.
+    ...(uncollected && { collectionId: null }),
+  };
+
+  const pipeline: PipelineStage[] = [
+    { $match: match },
+    {
+      $lookup: {
+        from: Book.collection.name,
+        localField: "bookId",
+        foreignField: "_id",
+        as: "book",
+      },
+    },
+    { $unwind: "$book" },
+  ];
+
+  if (cursor) {
+    const value = path === "createdAt" ? new Date(cursor.value) : cursor.value;
+    const after = direction === 1 ? "$gt" : "$lt";
+
+    pipeline.push({
+      $match: {
         $or: [
-          { createdAt: { $lt: new Date(cursor.value) } },
-          {
-            createdAt: new Date(cursor.value),
-            _id: { $lt: new Types.ObjectId(cursor.id) },
-          },
+          { [path]: { [after]: value } },
+          { [path]: value, _id: { [after]: new Types.ObjectId(cursor.id) } },
         ],
-      }
-    : { userId: owner };
+      },
+    });
+  }
 
-  const rows = await WishlistItem.find(pageFilter)
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(WISHLIST_PAGE_SIZE + 1)
-    .lean();
+  pipeline.push(
+    { $sort: { [path]: direction, _id: direction } },
+    { $limit: WISHLIST_PAGE_SIZE + 1 },
+  );
+
+  // La ordenación alfabética ignora mayúsculas y acentos (collation español).
+  const [rows, total] = await Promise.all([
+    WishlistItem.aggregate<WishlistRow>(pipeline).collation({
+      locale: "es",
+      strength: 1,
+    }),
+    WishlistItem.countDocuments(match),
+  ]);
 
   const pageRows = rows.slice(0, WISHLIST_PAGE_SIZE);
   const lastRow = pageRows.at(-1);
 
-  const books = await Book.find({
-    _id: { $in: pageRows.map((row) => row.bookId) },
-  }).lean();
-  const booksById = new Map<string, BookRecord>(
-    books.map((book) => [book._id.toString(), book]),
-  );
-
   return {
-    items: pageRows.flatMap((row) => {
-      const book = booksById.get(row.bookId.toString());
-
-      return book ? [mapWishlistItemToDto(row, book)] : [];
-    }),
+    items: pageRows.map((row) => mapWishlistItemToDto(row, row.book)),
     nextCursor:
       rows.length > WISHLIST_PAGE_SIZE && lastRow
         ? encodeLibraryCursor({
-            sort: "recent",
+            sort,
             id: lastRow._id.toString(),
-            value: lastRow.createdAt.toISOString(),
+            value:
+              path === "createdAt"
+                ? lastRow.createdAt.toISOString()
+                : lastRow.book.title,
           })
         : null,
     total,
   };
 };
 
-// Solo se puede editar la nota. Un deseado ajeno o un id mal formado dan el
-// mismo 404, para no revelar si existe para otro usuario.
+// Solo se editan la nota y la colección. Un deseado ajeno o un id mal formado
+// dan el mismo 404, para no revelar si existe para otro usuario.
 const updateWishlistItem = async (
   userId: string,
   itemId: string,
@@ -142,14 +193,26 @@ const updateWishlistItem = async (
     throw WISHLIST_ITEM_NOT_FOUND;
   }
 
-  const dto = validateUpdateWishlistItemDto(body);
+  const { note, collectionId } = validateUpdateWishlistItemDto(body);
 
-  const update =
-    dto.note === undefined
-      ? {}
-      : dto.note
-        ? { $set: { note: dto.note } }
-        : { $unset: { note: 1 } };
+  if (collectionId) {
+    await assertWishlistCollectionBelongsTo(userId, collectionId);
+  }
+
+  const set = {
+    ...(note && { note }),
+    ...(collectionId && { collectionId }),
+  };
+  // Presente pero vacío (o nulo) borra el campo.
+  const unset = {
+    ...(note !== undefined && !note && { note: 1 as const }),
+    ...(collectionId !== undefined &&
+      !collectionId && { collectionId: 1 as const }),
+  };
+  const update = {
+    ...(Object.keys(set).length > 0 && { $set: set }),
+    ...(Object.keys(unset).length > 0 && { $unset: unset }),
+  };
 
   const item = await WishlistItem.findOneAndUpdate(
     { _id: itemId, userId },

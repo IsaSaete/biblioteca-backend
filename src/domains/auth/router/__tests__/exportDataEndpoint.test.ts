@@ -96,6 +96,7 @@ describe("Given the GET /auth/me/export endpoint", () => {
         books: [{ book: expect.any(Object), ejemplar: expect.any(Object) }],
         quotes: [expect.objectContaining({ page: 9 })],
         collections: [],
+        wishlistCollections: [],
         wishlist: [
           {
             book: expect.objectContaining({ title: "Pedro Páramo" }),

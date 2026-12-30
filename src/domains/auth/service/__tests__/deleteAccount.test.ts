@@ -40,6 +40,10 @@ const { default: Collection } =
   await import("../../../collections/model/Collection.js");
 const { default: CollectionsService } =
   await import("../../../collections/service/CollectionsService.js");
+const { default: WishlistCollection } =
+  await import("../../../wishlist/model/WishlistCollection.js");
+const { default: WishlistCollectionsService } =
+  await import("../../../wishlist/service/WishlistCollectionsService.js");
 const { default: AuthService } = await import("../AuthService.js");
 const { default: User } = await import("../../model/User.js");
 const { default: mongoose } = await import("mongoose");
@@ -98,6 +102,21 @@ describe("Given the AuthService.deleteAccount function", () => {
       });
 
       expect(await Collection.countDocuments({ userId: user.id })).toBe(0);
+    });
+
+    it("Then it should delete their wishlist collections", async () => {
+      const { user } = await AuthService.registerUser(buildRegisterDto());
+      await WishlistCollectionsService.createCollection(user.id, {
+        name: "Para regalar",
+      });
+
+      await AuthService.deleteAccount(user.id, {
+        password: validRegisterDto.password,
+      });
+
+      expect(await WishlistCollection.countDocuments({ userId: user.id })).toBe(
+        0,
+      );
     });
 
     it("Then it should delete their wishlist items but keep the shared Libro", async () => {
