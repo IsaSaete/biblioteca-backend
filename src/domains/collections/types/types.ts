@@ -1,7 +1,7 @@
 export const MAX_COLLECTIONS = 50;
 export const MAX_COLLECTION_NAME_LENGTH = 40;
 // Cuántas portadas se devuelven por colección, para la carpeta.
-export const COLLECTION_COVER_COUNT = 3;
+export const COLLECTION_COVER_COUNT = 4;
 
 export interface CollectionDto {
   id: string;
