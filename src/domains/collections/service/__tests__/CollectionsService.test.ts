@@ -155,13 +155,13 @@ describe("Given the CollectionsService.listCollections function", () => {
   });
 
   describe("When the books have covers", () => {
-    it("Then it should give up to three cover urls, the newest first", async () => {
+    it("Then it should give up to four cover urls, the newest first", async () => {
       const userId = newUserId();
       const collection = await CollectionsService.createCollection(userId, {
         name: "Con portadas",
       });
 
-      for (const index of [1, 2, 3, 4]) {
+      for (const index of [1, 2, 3, 4, 5]) {
         const { book } = await BooksService.createBook(
           userId,
           buildManualBookDto({
@@ -177,9 +177,9 @@ describe("Given the CollectionsService.listCollections function", () => {
 
       const { items } = await CollectionsService.listCollections(userId);
 
-      expect(items[0]?.count).toBe(4);
-      expect(items[0]?.coverUrls).toHaveLength(3);
-      expect(items[0]?.coverUrls[0]).toContain("/4-M.jpg");
+      expect(items[0]?.count).toBe(5);
+      expect(items[0]?.coverUrls).toHaveLength(4);
+      expect(items[0]?.coverUrls[0]).toContain("/5-M.jpg");
     });
   });
 });
